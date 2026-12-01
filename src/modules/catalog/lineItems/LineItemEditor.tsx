@@ -19,6 +19,8 @@ import {
 import clsx from 'clsx';
 import { useCatalog } from '../hooks/useCatalog';
 import { useAuth } from '../../../context/AuthContext';
+import { useSettings } from '../../../context/SettingsContext';
+import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
 import {
   BusinessDetails,
   ClientBillingDetails,
@@ -104,6 +106,8 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   const { user, tenant } = useAuth();
   const tenantId = user?.tenantId || initialQuote?.tenantId || 'tenant-default';
   const { items: catalogItems } = useCatalog();
+  const { getNextFormattedId, getPicklistValues } = useSettings();
+  const quoteStatusOptions = getPicklistValues('quotes', 'status');
 
   const [savedQuotes, setSavedQuotes] = useState<Quote[]>([]);
   const [activeQuoteId, setActiveQuoteId] = useState<string>(
@@ -113,8 +117,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
 
   // Header
   const [quoteNumber, setQuoteNumber] = useState<string>(
-    initialQuote?.quoteNumber ||
-    `QT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
+    initialQuote?.quoteNumber || getNextFormattedId('quotes')
   );
   const [title, setTitle] = useState<string>(initialQuote?.title || '');
   const [status, setStatus] = useState<QuoteStatus>(initialQuote?.status || 'draft');
@@ -172,6 +175,9 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   const [termsAndConditions, setTermsAndConditions] = useState<string>(
     initialQuote?.termsAndConditions || ''
   );
+  const [customFields, setCustomFields] = useState<Record<string, any>>(
+    (initialQuote as any)?.customFields || {}
+  );
 
   const [isConvertInvoiceModalOpen, setIsConvertInvoiceModalOpen] =
     useState<boolean>(false);
@@ -197,6 +203,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
     setLineItems(Array.isArray(q.lineItems) ? q.lineItems : []);
     setPaymentTerms(q.paymentTerms || '');
     setTermsAndConditions(q.termsAndConditions || '');
+    setCustomFields((q as any).customFields || {});
   }, []);
 
   useEffect(() => {
@@ -399,9 +406,10 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
       termsAndConditions,
       linkedInvoiceId,
       linkedInvoiceNumber,
+      customFields,
       createdAt: initialQuote?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-    };
+    } as Quote;
   }, [
     activeQuoteId,
     tenantId,
@@ -426,14 +434,14 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
     termsAndConditions,
     linkedInvoiceId,
     linkedInvoiceNumber,
+    customFields,
   ]);
 
   const handleCreateNewQuote = () => {
     const today = todayIsoDate();
     setActiveQuoteId(`qt-${Date.now().toString(36)}`);
-    setQuoteNumber(
-      `QT-${new Date().getFullYear()}-${Math.floor(1000 + Math.random() * 9000)}`
-    );
+    setQuoteNumber(getNextFormattedId('quotes'));
+    setCustomFields({});
     setTitle('');
     setStatus('draft');
     setReferenceNumber('');
@@ -515,11 +523,11 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               onChange={(e) => setStatus(e.target.value as QuoteStatus)}
               className="text-xs font-medium px-3 py-1.5 rounded-xl border bg-slate-800 text-slate-200 border-slate-700"
             >
-              <option value="draft">Draft</option>
-              <option value="presented">Sent</option>
-              <option value="approved">Approved</option>
-              <option value="invoiced">Invoiced</option>
-              <option value="rejected">Rejected</option>
+              {quoteStatusOptions.map((st) => (
+                <option key={st} value={st}>
+                  {st.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                </option>
+              ))}
             </select>
 
             <button
@@ -837,6 +845,13 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
               </table>
             </div>
           </div>
+
+          <ModuleCustomFieldsSection
+            module="quotes"
+            values={customFields}
+            onChange={setCustomFields}
+            readOnly={readOnly}
+          />
 
           {/* Terms & Summary */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

@@ -2,6 +2,8 @@ import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
 import { updateDealWithEvents } from '../services/dealService.js';
 import { getTenantCurrency } from '../utils/tenantConfig.js';
+import { nextAutoNumber } from '../services/customizationService.js';
+import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 import {
   validateSaVatNumber,
   validateCipcNumber,
@@ -152,8 +154,7 @@ export async function createLead(req: Request, res: Response): Promise<void> {
     }
     const data = req.body;
 
-    const leadCount = await prisma.lead.count({ where: { tenantId } });
-    const leadNumber = `LEA-${String(leadCount + 1001).padStart(5, '0')}`;
+    const leadNumber = data.leadNumber || (await nextAutoNumber(tenantId, 'leads', 'LEA-'));
     const assignedUserId = await resolveAssignedUserId(tenantId, data.assignedUserId, userId);
 
     const lead = await prisma.lead.create({
@@ -185,6 +186,12 @@ export async function createLead(req: Request, res: Response): Promise<void> {
         createdById: userId,
         customFields: data.customFields || {},
       },
+    });
+
+    dispatchModuleWorkflowEvent(tenantId, 'leads', 'on_create', {
+      ...lead,
+      entityId: lead.id,
+      userId,
     });
 
     res.status(201).json(lead);
@@ -237,6 +244,20 @@ export async function updateLead(req: Request, res: Response): Promise<void> {
       },
     });
 
+    const isStatusChanged = data.leadStatus && data.leadStatus !== existing.leadStatus;
+    dispatchModuleWorkflowEvent(
+      tenantId,
+      'leads',
+      isStatusChanged ? 'on_stage_change' : 'on_update',
+      {
+        ...updated,
+        entityId: updated.id,
+        previousStatus: existing.leadStatus,
+        newStage: updated.leadStatus,
+        userId: req.user?.userId,
+      }
+    );
+
     res.json(updated);
   } catch (err: any) {
     res.status(500).json({
@@ -258,6 +279,11 @@ export async function deleteLead(req: Request, res: Response): Promise<void> {
     }
 
     await prisma.lead.delete({ where: { id: existing.id } });
+    dispatchModuleWorkflowEvent(tenantId, 'leads', 'on_delete', {
+      ...existing,
+      entityId: existing.id,
+      userId: req.user?.userId,
+    });
     res.json({ message: 'Lead deleted successfully.', id });
   } catch (err: any) {
     res.status(500).json({
@@ -520,8 +546,7 @@ export async function createAccount(req: Request, res: Response): Promise<void> 
     }
     const data = req.body;
 
-    const count = await prisma.account.count({ where: { tenantId } });
-    const accountNumber = `ACC-${String(count + 1001).padStart(5, '0')}`;
+    const accountNumber = data.accountNumber || (await nextAutoNumber(tenantId, 'accounts', 'ACC-'));
     const assignedUserId = await resolveAssignedUserId(tenantId, data.assignedUserId, userId);
     const saFields = validateAndExtractSaFirmographics(data);
 
@@ -559,6 +584,12 @@ export async function createAccount(req: Request, res: Response): Promise<void> 
         createdById: userId,
         customFields: data.customFields || {},
       },
+    });
+
+    dispatchModuleWorkflowEvent(tenantId, 'accounts', 'on_create', {
+      ...account,
+      entityId: account.id,
+      userId,
     });
 
     res.status(201).json(account);
@@ -621,6 +652,19 @@ export async function updateAccount(req: Request, res: Response): Promise<void> 
         customFields: data.customFields,
       },
     });
+
+    dispatchModuleWorkflowEvent(
+      tenantId,
+      'accounts',
+      data.accountType && data.accountType !== existing.accountType ? 'on_stage_change' : 'on_update',
+      {
+        ...updated,
+        entityId: updated.id,
+        previousStage: existing.accountType,
+        newStage: updated.accountType,
+        userId: req.user?.userId,
+      }
+    );
 
     res.json(updated);
   } catch (err: any) {
@@ -718,8 +762,7 @@ export async function createContact(req: Request, res: Response): Promise<void> 
     }
     const data = req.body;
 
-    const count = await prisma.contact.count({ where: { tenantId } });
-    const contactNumber = `CON-${String(count + 1001).padStart(5, '0')}`;
+    const contactNumber = data.contactNumber || (await nextAutoNumber(tenantId, 'contacts', 'CON-'));
     const assignedUserId = await resolveAssignedUserId(tenantId, data.assignedUserId, userId);
 
     const contact = await prisma.contact.create({
@@ -748,6 +791,12 @@ export async function createContact(req: Request, res: Response): Promise<void> 
         createdById: userId,
         customFields: data.customFields || {},
       },
+    });
+
+    dispatchModuleWorkflowEvent(tenantId, 'contacts', 'on_create', {
+      ...contact,
+      entityId: contact.id,
+      userId,
     });
 
     res.status(201).json(contact);
@@ -795,6 +844,12 @@ export async function updateContact(req: Request, res: Response): Promise<void> 
         assignedUserId: data.assignedUserId,
         customFields: data.customFields,
       },
+    });
+
+    dispatchModuleWorkflowEvent(tenantId, 'contacts', 'on_update', {
+      ...updated,
+      entityId: updated.id,
+      userId: req.user?.userId,
     });
 
     res.json(updated);
@@ -901,8 +956,7 @@ export async function createDeal(req: Request, res: Response): Promise<void> {
     }
     const data = req.body;
 
-    const count = await prisma.deal.count({ where: { tenantId } });
-    const dealNumber = `OPP-${String(count + 1001).padStart(5, '0')}`;
+    const dealNumber = data.dealNumber || (await nextAutoNumber(tenantId, 'deals', 'OPP-'));
     const assignedUserId = await resolveAssignedUserId(tenantId, data.assignedUserId, userId);
 
     const deal = await prisma.deal.create({
@@ -926,6 +980,12 @@ export async function createDeal(req: Request, res: Response): Promise<void> {
         createdById: userId,
         customFields: data.customFields || {},
       },
+    });
+
+    dispatchModuleWorkflowEvent(tenantId, 'deals', 'on_create', {
+      ...deal,
+      entityId: deal.id,
+      userId,
     });
 
     res.status(201).json(deal);
@@ -992,6 +1052,11 @@ export async function deleteDeal(req: Request, res: Response): Promise<void> {
     }
 
     await prisma.deal.delete({ where: { id: existing.id } });
+    dispatchModuleWorkflowEvent(tenantId, 'deals', 'on_delete', {
+      ...existing,
+      entityId: existing.id,
+      userId: req.user?.userId,
+    });
     res.json({ message: 'Deal deleted successfully.', id });
   } catch (err: any) {
     res.status(500).json({

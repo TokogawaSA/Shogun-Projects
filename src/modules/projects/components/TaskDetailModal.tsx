@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Trash2, 
-  CheckCircle2, 
-  Calendar, 
-  User, 
-  Flag, 
-  CheckSquare, 
-  Plus, 
-  Columns3, 
-  Layers, 
+import {
+  X,
+  Trash2,
+  CheckCircle2,
+  Calendar,
+  User,
+  Flag,
+  CheckSquare,
+  Plus,
+  Columns3,
+  Layers,
   Loader2,
   Clock,
   MessageSquare,
@@ -26,15 +26,17 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../../context/AuthContext';
-import { 
-  Task, 
-  TaskPriority, 
-  IssueType, 
-  TaskStatusColumn, 
-  Milestone, 
-  Subtask, 
-  TaskComment, 
-  TaskAttachment 
+import { useSettings } from '../../../context/SettingsContext';
+import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
+import {
+  Task,
+  TaskPriority,
+  IssueType,
+  TaskStatusColumn,
+  Milestone,
+  Subtask,
+  TaskComment,
+  TaskAttachment
 } from '../types';
 
 interface TaskDetailModalProps {
@@ -67,6 +69,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onDelete,
 }) => {
   const { user } = useAuth();
+  const { canPerformModuleAction } = useSettings();
   if (!isOpen || !task) return null;
 
   // Active Tab: Details vs Comments vs Attachments
@@ -101,9 +104,12 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const [newAttachmentUrl, setNewAttachmentUrl] = useState('');
   const [isAddingAttachment, setIsAddingAttachment] = useState(false);
 
-  // Tags
+  // Tags & Custom Fields
   const [tags, setTags] = useState<string[]>(task.tags || []);
   const [newTagInput, setNewTagInput] = useState('');
+  const [customFields, setCustomFields] = useState<Record<string, any>>(
+    (task as any).customFields || {}
+  );
 
   // Status
   const [isSaving, setIsSaving] = useState(false);
@@ -128,6 +134,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       setComments(task.comments || []);
       setAttachments(task.attachments || []);
       setTags(task.tags || []);
+      setCustomFields((task as any).customFields || {});
     }
   }, [task]);
 
@@ -232,12 +239,13 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         comments,
         attachments,
         tags,
+        customFields,
         assignee: assigneeName
           ? {
-              id: task.assigneeId || 'usr-assigned',
-              displayName: assigneeName.trim(),
-              email: assigneeEmail.trim() || `${assigneeName.toLowerCase().replace(/\s+/g, '.')}@example.com`,
-            }
+            id: task.assigneeId || 'usr-assigned',
+            displayName: assigneeName.trim(),
+            email: assigneeEmail.trim() || `${assigneeName.toLowerCase().replace(/\s+/g, '.')}@example.com`,
+          }
           : undefined,
       });
       onClose();
@@ -261,11 +269,11 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const TypeIcon = currentTypeConfig.icon;
 
   return (
-    <div 
+    <div
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150"
       onClick={onClose}
     >
-      <div 
+      <div
         className="w-full max-w-3xl bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in zoom-in-95 duration-150"
         onClick={(e) => e.stopPropagation()}
       >
@@ -300,14 +308,16 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <button
-              onClick={handleDelete}
-              disabled={isDeleting}
-              className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
-              title="Delete task"
-            >
-              {isDeleting ? <Loader2 className="w-4 h-4 animate-spin text-rose-400" /> : <Trash2 className="w-4 h-4" />}
-            </button>
+            {canPerformModuleAction('tasks', 'delete') && (
+              <button
+                onClick={handleDelete}
+                disabled={isDeleting}
+                className="p-1.5 text-slate-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors"
+                title="Delete task"
+              >
+                {isDeleting ? <Loader2 className="w-4 h-4 animate-spin text-rose-400" /> : <Trash2 className="w-4 h-4" />}
+              </button>
+            )}
             <button
               onClick={onClose}
               className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
@@ -590,6 +600,14 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                   />
                 </div>
               </div>
+
+              {/* Dynamic Custom Fields from Settings */}
+              <ModuleCustomFieldsSection
+                module="tasks"
+                values={customFields}
+                onChange={setCustomFields}
+                compact
+              />
 
               {/* Subtasks / Checklist */}
               <div className="pt-2 border-t border-slate-800 space-y-3">

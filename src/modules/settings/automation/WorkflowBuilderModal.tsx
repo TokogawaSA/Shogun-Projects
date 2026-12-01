@@ -1,22 +1,26 @@
 import React, { useState } from 'react';
-import { Workflow, X, Save, Layers, ListFilter } from 'lucide-react';
+import { Workflow, X, Save, Sparkles, ToggleLeft, ToggleRight } from 'lucide-react';
+import { Node, Edge } from '@xyflow/react';
 import { apiClient } from '../../../services/api';
 import {
   WorkflowRule,
   SupportedModule,
   WorkflowTriggerType,
-  WorkflowCondition,
-  WorkflowAction,
 } from '../../../types/settings';
-import { convertLinearToDAG, convertDAGToLinear } from '../../../types/workflow';
-import LinearRuleBuilder from '../workflow-builder/LinearRuleBuilder';
+import {
+  WORKFLOW_PRESETS,
+  WorkflowPreset,
+  ensureWorkflowGraphIR,
+  summarizeGraphIR,
+} from '../../../types/workflow';
+import { MODULE_LIST } from '../../../config/moduleRegistry';
 import WorkflowCanvas from '../workflow-builder/WorkflowCanvas';
-import { Node, Edge } from '@xyflow/react';
 
 interface WorkflowBuilderModalProps {
   isOpen: boolean;
   onClose: () => void;
   existingWorkflow?: WorkflowRule | null;
+  defaultModule?: SupportedModule;
   onSaved?: (savedRule: WorkflowRule) => void;
 }
 
@@ -24,88 +28,64 @@ export const WorkflowBuilderModal: React.FC<WorkflowBuilderModalProps> = ({
   isOpen,
   onClose,
   existingWorkflow,
+  defaultModule = 'deals',
   onSaved,
 }) => {
-  // Paradigm mode: 'linear' (Paradigm A) vs 'dag' (Paradigm B)
-  const [paradigm, setParadigm] = useState<'linear' | 'dag'>('dag');
+  const initialIR = ensureWorkflowGraphIR({
+    ...(existingWorkflow || {}),
+    targetModule: (existingWorkflow?.targetModule as SupportedModule) || defaultModule,
+  });
+
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [graphVersionKey, setGraphVersionKey] = useState<string>(existingWorkflow?.id || 'init');
 
-  // Core Rule Meta
   const [name, setName] = useState(existingWorkflow?.name || existingWorkflow?.title || '');
   const [description, setDescription] = useState(existingWorkflow?.description || '');
-  const [targetModule, setTargetModule] = useState<SupportedModule>(
-    (existingWorkflow?.targetModule as SupportedModule) || 'deals'
-  );
-  const [triggerType, setTriggerType] = useState<WorkflowTriggerType>(
-    existingWorkflow?.triggerType || 'on_stage_change'
-  );
+  const [targetModule, setTargetModule] = useState<SupportedModule>(initialIR.targetModule);
+  const [triggerType, setTriggerType] = useState<WorkflowTriggerType>(initialIR.triggerType);
   const [isActive, setIsActive] = useState<boolean>(
     existingWorkflow?.isActive !== undefined ? existingWorkflow.isActive : true
   );
 
-  // Paradigm A Linear State
-  const [conditions, setConditions] = useState<WorkflowCondition[]>(
-    existingWorkflow?.conditions && existingWorkflow.conditions.length > 0
-      ? existingWorkflow.conditions
-      : [{ field: 'amount', operator: 'greater_than', value: 10000 }]
-  );
-
-  const [actions, setActions] = useState<WorkflowAction[]>(
-    existingWorkflow?.actions && existingWorkflow.actions.length > 0
-      ? existingWorkflow.actions
-      : [
-          {
-            type: 'send_email',
-            config: {
-              templateId: 'tmpl_standard_welcome',
-              recipientField: '{{deal.primaryContact.email}}',
-            },
-          },
-        ]
-  );
-
-  // Paradigm B Graph State (IR)
-  const initialIR = convertLinearToDAG(
-    existingWorkflow?.id || `wf_${Date.now()}`,
-    'tenant-default',
-    name || 'New Workflow Rule',
-    description,
-    targetModule,
-    triggerType,
-    isActive,
-    conditions,
-    actions
-  );
-
-  const [graphNodes, setGraphNodes] = useState<Node[]>(
-    existingWorkflow?.graphData?.nodes || initialIR.nodes
-  );
-  const [graphEdges, setGraphEdges] = useState<Edge[]>(
-    existingWorkflow?.graphData?.edges || initialIR.edges
-  );
+  const [graphNodes, setGraphNodes] = useState<Node[]>(initialIR.nodes as Node[]);
+  const [graphEdges, setGraphEdges] = useState<Edge[]>(initialIR.edges as Edge[]);
 
   if (!isOpen) return null;
+
+  const syncTriggerMetadataToGraph = (nextMod: SupportedModule, nextTrigger: WorkflowTriggerType) => {
+    setGraphNodes((prev) =>
+      prev.map((n) =>
+        n.type === 'event_trigger'
+          ? { ...n, data: { ...n.data, module: nextMod, event: nextTrigger } }
+          : n
+      )
+    );
+    setGraphVersionKey(`sync_${Date.now()}`);
+  };
+
+  const handleApplyPreset = (preset: WorkflowPreset) => {
+    setName(preset.name);
+    setDescription(preset.description);
+    setTargetModule(preset.targetModule);
+    setTriggerType(preset.triggerType);
+    setGraphNodes(preset.nodes as Node[]);
+    setGraphEdges(preset.edges as Edge[]);
+    setGraphVersionKey(`preset_${preset.id}_${Date.now()}`);
+  };
 
   const handleGraphChange = (newNodes: Node[], newEdges: Edge[]) => {
     setGraphNodes(newNodes);
     setGraphEdges(newEdges);
-
-    // Sync graph nodes back to linear conditions and actions
-    const extracted = convertDAGToLinear({
-      id: existingWorkflow?.id || `wf_${Date.now()}`,
-      tenantId: 'tenant-default',
-      name,
-      targetModule,
-      triggerType,
-      isActive,
-      trigger: { id: 'node_1', type: 'event_trigger', module: targetModule, event: triggerType },
-      nodes: newNodes as any,
-      edges: newEdges as any,
-    });
-
-    if (extracted.conditions.length > 0) setConditions(extracted.conditions);
-    if (extracted.actions.length > 0) setActions(extracted.actions);
+    const triggerNode = newNodes.find((n) => n.type === 'event_trigger');
+    if (triggerNode?.data) {
+      if (triggerNode.data.module && triggerNode.data.module !== targetModule) {
+        setTargetModule(triggerNode.data.module as SupportedModule);
+      }
+      if (triggerNode.data.event && triggerNode.data.event !== triggerType) {
+        setTriggerType(triggerNode.data.event as WorkflowTriggerType);
+      }
+    }
   };
 
   const handleSaveWorkflow = async () => {
@@ -118,30 +98,21 @@ export const WorkflowBuilderModal: React.FC<WorkflowBuilderModalProps> = ({
     setErrorMessage(null);
 
     const workflowId = existingWorkflow?.id || `wf_${Date.now()}`;
-    let finalGraphNodes = graphNodes;
-    let finalGraphEdges = graphEdges;
-
-    if (paradigm === 'linear') {
-      const generatedIR = convertLinearToDAG(
-        workflowId,
-        'tenant-default',
-        name.trim(),
-        description.trim(),
-        targetModule,
-        triggerType,
-        isActive,
-        conditions,
-        actions
-      );
-      finalGraphNodes = generatedIR.nodes;
-      finalGraphEdges = generatedIR.edges;
-    }
+    const triggerNode = graphNodes.find((n) => n.type === 'event_trigger');
+    const summary = summarizeGraphIR(graphNodes as any);
 
     const graphDataPayload = {
       id: workflowId,
-      trigger: { id: 'node_1', type: 'event_trigger', module: targetModule, event: triggerType },
-      nodes: finalGraphNodes,
-      edges: finalGraphEdges,
+      trigger: {
+        id: triggerNode?.id || 'node_1',
+        type: 'event_trigger' as const,
+        module: targetModule,
+        event: triggerType,
+        targetStage: triggerNode?.data?.targetStage as string | undefined,
+        cronExpression: triggerNode?.data?.cronExpression as string | undefined,
+      },
+      nodes: graphNodes,
+      edges: graphEdges,
     };
 
     const payload: WorkflowRule = {
@@ -152,16 +123,16 @@ export const WorkflowBuilderModal: React.FC<WorkflowBuilderModalProps> = ({
       targetModule,
       triggerType,
       isActive,
-      conditions,
-      actions,
+      conditions: summary.conditions,
+      actions: summary.actions,
       graphData: graphDataPayload,
       createdAt: existingWorkflow?.createdAt || new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
 
     try {
-      await apiClient.post('/settings/workflows', payload);
-      if (onSaved) onSaved(payload);
+      const saved = await apiClient.post<WorkflowRule>('/settings/workflows', payload);
+      if (onSaved) onSaved({ ...payload, ...(saved || {}), name: payload.name });
       onClose();
     } catch (err: any) {
       console.error('Error saving workflow rule:', err);
@@ -172,8 +143,8 @@ export const WorkflowBuilderModal: React.FC<WorkflowBuilderModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
-      <div className="relative w-full max-w-5xl rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl flex flex-col max-h-[95vh] overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+      <div className="relative w-full max-w-6xl rounded-2xl bg-slate-900 border border-slate-800 shadow-2xl flex flex-col max-h-[95vh] overflow-hidden">
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
           <div className="flex items-center gap-3">
@@ -182,130 +153,148 @@ export const WorkflowBuilderModal: React.FC<WorkflowBuilderModalProps> = ({
             </div>
             <div>
               <h3 className="text-sm font-bold text-white tracking-tight">
-                {existingWorkflow ? 'Edit Automation Workflow' : 'Create Automation Workflow'}
+                {existingWorkflow ? 'Edit Visual DAG Workflow' : 'Visual Workflow Studio (Multi-Module DAG)'}
               </h3>
               <p className="text-[11px] text-slate-400">
-                Visual Graph Canvas (DAG) & Rule-Based Automation Engine.
+                Connect triggers, True/False condition gates, parallel fan-out branches, timers, and cross-module actions.
               </p>
             </div>
           </div>
 
-          {/* Paradigm Toggle Switcher */}
-          <div className="flex items-center p-1 bg-slate-950 border border-slate-800 rounded-xl">
+          <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setParadigm('linear')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                paradigm === 'linear'
-                  ? 'bg-amber-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white'
-              }`}
+              onClick={() => setIsActive((v) => !v)}
+              className="px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs font-semibold text-slate-200 flex items-center gap-1.5"
             >
-              <ListFilter size={14} />
-              <span>Paradigm A: Linear Card Builder</span>
+              {isActive ? (
+                <>
+                  <ToggleRight className="w-5 h-5 text-amber-400" />
+                  <span className="text-amber-300">Active</span>
+                </>
+              ) : (
+                <>
+                  <ToggleLeft className="w-5 h-5 text-slate-500" />
+                  <span className="text-slate-400">Paused</span>
+                </>
+              )}
             </button>
+
             <button
-              type="button"
-              onClick={() => setParadigm('dag')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-                paradigm === 'dag'
-                  ? 'bg-amber-600 text-white shadow-md'
-                  : 'text-slate-400 hover:text-white'
-              }`}
+              onClick={onClose}
+              className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             >
-              <Layers size={14} />
-              <span>Paradigm B: Node Canvas (DAG)</span>
+              <X className="w-5 h-5" />
             </button>
           </div>
-
-          <button
-            onClick={onClose}
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-          >
-            <X className="w-5 h-5" />
-          </button>
         </div>
 
         {/* Content Body */}
-        <div className="p-6 overflow-y-auto flex-1 space-y-4">
+        <div className="p-5 overflow-y-auto flex-1 space-y-4">
           {errorMessage && (
             <div className="p-3 rounded-xl bg-rose-950/40 border border-rose-500/30 text-rose-300 text-xs font-semibold">
               {errorMessage}
             </div>
           )}
 
-          {paradigm === 'linear' ? (
-            <LinearRuleBuilder
-              name={name}
-              setName={setName}
-              description={description}
-              setDescription={setDescription}
-              targetModule={targetModule}
-              setTargetModule={setTargetModule}
-              triggerType={triggerType}
-              setTriggerType={setTriggerType}
-              isActive={isActive}
-              setIsActive={setIsActive}
-              conditions={conditions}
-              setConditions={setConditions}
-              actions={actions}
-              setActions={setActions}
-            />
-          ) : (
-            <div className="space-y-4">
-              <div className="grid grid-cols-3 gap-3">
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-300">Workflow Name</label>
-                  <input
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Closed-Won Onboarding Automation"
-                    className="w-full px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-300">Target Module</label>
-                  <select
-                    value={targetModule}
-                    onChange={(e) => setTargetModule(e.target.value as SupportedModule)}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white font-sans"
-                  >
-                    <option value="deals">Deals & Revenue</option>
-                    <option value="projects">Projects Hub</option>
-                    <option value="tasks">Kanban Tasks</option>
-                    <option value="accounts">Client Accounts</option>
-                    <option value="contacts">Contacts Directory</option>
-                  </select>
-                </div>
-                <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-300">Trigger Event</label>
-                  <select
-                    value={triggerType}
-                    onChange={(e) => setTriggerType(e.target.value as WorkflowTriggerType)}
-                    className="w-full px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white font-sans"
-                  >
-                    <option value="on_create">On Record Created</option>
-                    <option value="on_update">On Record Updated</option>
-                    <option value="on_stage_change">On Pipeline Stage Changed</option>
-                    <option value="time_based_cron">Time-Based Schedule (Cron)</option>
-                  </select>
-                </div>
-              </div>
-
-              <WorkflowCanvas
-                initialNodes={graphNodes}
-                initialEdges={graphEdges}
-                onGraphChange={handleGraphChange}
-              />
+          {/* Quick-Start Presets Bar */}
+          {!existingWorkflow && (
+            <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] font-bold text-amber-400 font-mono uppercase flex items-center gap-1 mr-1">
+                <Sparkles className="w-3.5 h-3.5" /> Quick-Start Templates:
+              </span>
+              {WORKFLOW_PRESETS.map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => handleApplyPreset(preset)}
+                  className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-amber-500/20 border border-slate-700 hover:border-amber-500/40 text-[11px] text-slate-200 hover:text-amber-200 transition-all"
+                  title={preset.description}
+                >
+                  {preset.name}
+                </button>
+              ))}
             </div>
           )}
+
+          {/* Top Metadata Controls */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-300">Workflow Name</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Closed-Won Delivery Provisioning"
+                className="w-full px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-300">Description</label>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Optional operational summary..."
+                className="w-full px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-300">Target Module</label>
+              <select
+                value={targetModule}
+                onChange={(e) => {
+                  const next = e.target.value as SupportedModule;
+                  setTargetModule(next);
+                  syncTriggerMetadataToGraph(next, triggerType);
+                }}
+                className="w-full px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white font-sans"
+              >
+                {MODULE_LIST.map((mod) => (
+                  <option key={mod.id} value={mod.id}>
+                    {mod.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-300">Trigger Event</label>
+              <select
+                value={triggerType}
+                onChange={(e) => {
+                  const next = e.target.value as WorkflowTriggerType;
+                  setTriggerType(next);
+                  syncTriggerMetadataToGraph(targetModule, next);
+                }}
+                className="w-full px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white font-sans"
+              >
+                <option value="on_create">On Record Created</option>
+                <option value="on_update">On Record Updated</option>
+                <option value="on_stage_change">On Stage / Status Changed</option>
+                <option value="on_delete">On Record Deleted</option>
+                <option value="on_form_submit">On Web Form Submitted</option>
+                <option value="on_inbound_webhook">On Inbound Webhook</option>
+                <option value="time_based_cron">Time-Based Schedule (Cron)</option>
+              </select>
+            </div>
+          </div>
+
+          <WorkflowCanvas
+            initialNodes={graphNodes}
+            initialEdges={graphEdges}
+            targetModule={targetModule}
+            graphVersionKey={graphVersionKey}
+            onGraphChange={handleGraphChange}
+          />
         </div>
 
         {/* Footer Actions */}
         <div className="px-6 py-4 border-t border-slate-800 bg-slate-900/90 flex items-center justify-between">
-          <div className="text-xs text-slate-400">
-            {graphNodes.length} Canvas Nodes • {graphEdges.length} Connections
+          <div className="text-xs text-slate-400 font-mono">
+            {graphNodes.length} Nodes • {graphEdges.length} Edges • Click any node on the canvas to configure
           </div>
 
           <div className="flex items-center gap-3">
@@ -323,7 +312,7 @@ export const WorkflowBuilderModal: React.FC<WorkflowBuilderModalProps> = ({
               className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all shadow-lg shadow-amber-600/20 flex items-center gap-1.5"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Deploying...' : 'Deploy Workflow Graph (IR)'}</span>
+              <span>{saving ? 'Deploying...' : 'Deploy Workflow Graph'}</span>
             </button>
           </div>
         </div>

@@ -1,5 +1,34 @@
 import { apiClient } from '../../../services/api';
-import { Task, Milestone, TaskStatusColumn, DEFAULT_COLUMNS, ProjectWorkspaceMeta } from '../types';
+import {
+  Task,
+  Milestone,
+  TaskStatusColumn,
+  DEFAULT_COLUMNS,
+  ProjectWorkspaceMeta,
+  ProjectTemplate,
+  InstantiateProjectTemplateResult,
+} from '../types';
+
+const LOCAL_TEMPLATES_KEY = 'shogun_pm_project_templates';
+
+function readLocalTemplates(): ProjectTemplate[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_TEMPLATES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalTemplates(templates: ProjectTemplate[]): void {
+  try {
+    localStorage.setItem(LOCAL_TEMPLATES_KEY, JSON.stringify(templates));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const projectService = {
   // --- Projects ---
@@ -390,5 +419,109 @@ export const projectService = {
     } catch (e) {
       console.warn('Error saving custom project columns:', e);
     }
+  },
+
+  // --- Project Templates ---
+  async getProjectTemplates(): Promise<ProjectTemplate[]> {
+    try {
+      const data = await apiClient.get<ProjectTemplate[]>('/projects/templates');
+      if (Array.isArray(data)) {
+        writeLocalTemplates(data);
+        return data;
+      }
+      return [];
+    } catch (err) {
+      console.warn('API error fetching project templates, falling back to local cache:', err);
+      return readLocalTemplates();
+    }
+  },
+
+  async createProjectTemplate(payload: Partial<ProjectTemplate>): Promise<ProjectTemplate> {
+    try {
+      const created = await apiClient.post<ProjectTemplate>('/projects/templates', payload);
+      const current = readLocalTemplates().filter((t) => t.id !== created.id);
+      writeLocalTemplates([created, ...current]);
+      return created;
+    } catch (err) {
+      console.warn('API error creating project template, storing locally:', err);
+      const now = new Date().toISOString();
+      const fallback: ProjectTemplate = {
+        id: `ptmpl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        name: payload.name || 'Untitled Template',
+        description: payload.description || '',
+        category: payload.category || 'General',
+        defaultTitlePattern: payload.defaultTitlePattern || payload.name || 'New Project',
+        defaultDescription: payload.defaultDescription || payload.description || '',
+        defaultBudget: payload.defaultBudget,
+        columns: payload.columns,
+        milestones: payload.milestones || [],
+        tasks: payload.tasks || [],
+        isActive: payload.isActive !== undefined ? payload.isActive : true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      writeLocalTemplates([fallback, ...readLocalTemplates()]);
+      return fallback;
+    }
+  },
+
+  async updateProjectTemplate(
+    templateId: string,
+    payload: Partial<ProjectTemplate>
+  ): Promise<ProjectTemplate> {
+    try {
+      const updated = await apiClient.put<ProjectTemplate>(`/projects/templates/${templateId}`, payload);
+      const next = readLocalTemplates().map((t) => (t.id === templateId ? updated : t));
+      writeLocalTemplates(next);
+      return updated;
+    } catch (err) {
+      console.warn('API error updating project template, applying locally:', err);
+      const list = readLocalTemplates();
+      const existing = list.find((t) => t.id === templateId);
+      const merged: ProjectTemplate = {
+        ...(existing || {
+          id: templateId,
+          name: 'Untitled Template',
+          description: '',
+          category: 'General',
+          defaultTitlePattern: 'New Project',
+          milestones: [],
+          tasks: [],
+          isActive: true,
+        }),
+        ...payload,
+        id: templateId,
+        updatedAt: new Date().toISOString(),
+      };
+      const next = existing ? list.map((t) => (t.id === templateId ? merged : t)) : [merged, ...list];
+      writeLocalTemplates(next);
+      return merged;
+    }
+  },
+
+  async deleteProjectTemplate(templateId: string): Promise<void> {
+    try {
+      await apiClient.delete(`/projects/templates/${templateId}`);
+    } catch (err) {
+      console.warn('API error deleting project template:', err);
+    } finally {
+      writeLocalTemplates(readLocalTemplates().filter((t) => t.id !== templateId));
+    }
+  },
+
+  async instantiateProjectTemplate(
+    templateId: string,
+    payload: {
+      title?: string;
+      description?: string;
+      accountId?: string;
+      dealId?: string;
+      startDate?: string;
+    } = {}
+  ): Promise<InstantiateProjectTemplateResult> {
+    return apiClient.post<InstantiateProjectTemplateResult>(
+      `/projects/templates/${templateId}/instantiate`,
+      payload
+    );
   },
 };

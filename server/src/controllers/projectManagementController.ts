@@ -716,33 +716,3 @@ export async function getAnalyticsMetrics(req: Request, res: Response): Promise<
     sendControllerError(res, 'Failed to compute analytics metrics.', error);
   }
 }
-
-/**
- * 10. System Administration & Workflow Rule Evaluator
- */
-export async function evaluateWorkflowRules(req: Request, res: Response): Promise<void> {
-  try {
-    const tenantId = getTenantId(req);
-    const { eventType, entityType } = req.body;
-
-    const rules = await prisma.workflowRule.findMany({
-      where: { tenantId, targetModule: entityType, isActive: true },
-    });
-
-    const triggeredRules: string[] = [];
-    rules.forEach((rule) => {
-      if (rule.triggerType === eventType || rule.triggerType === 'on_update') {
-        triggeredRules.push(rule.title);
-      }
-    });
-
-    res.json({
-      success: true,
-      evaluatedRulesCount: rules.length,
-      triggeredRules,
-      actionStatus: 'executed',
-    });
-  } catch (error: any) {
-    sendControllerError(res, 'Failed to evaluate workflow rules.', error);
-  }
-}

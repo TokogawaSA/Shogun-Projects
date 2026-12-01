@@ -217,32 +217,18 @@ export async function processTaskStatusChanged(payload: TaskStatusChangedPayload
   });
 }
 
-import { executeWorkflow } from '../workflows/workflowRunner.js';
+import { executeWorkflow, evaluateMatchingModuleWorkflows } from '../workflows/workflowRunner.js';
 
 /**
  * Evaluates active custom database workflow rules against incoming event payload
  */
-export async function evaluateCustomWorkflows(targetModule: string, eventPayload: Record<string, any>): Promise<any[]> {
-  try {
-    const tenantId = eventPayload.tenantId || 'tenant-default';
-    const activeRules = await prisma.workflowRule.findMany({
-      where: {
-        tenantId,
-        targetModule,
-        isActive: true,
-      },
-    });
-
-    const executionResults = [];
-    for (const rule of activeRules) {
-      const res = await executeWorkflow(rule, { ...eventPayload, targetModule });
-      executionResults.push(res);
-    }
-    return executionResults;
-  } catch (err: any) {
-    console.error('[WorkflowWorker] Custom workflow evaluation error:', err.message);
-    return [];
-  }
+export async function evaluateCustomWorkflows(
+  targetModule: string,
+  eventPayload: Record<string, any>,
+  triggerType = 'on_stage_change'
+): Promise<any[]> {
+  const tenantId = eventPayload.tenantId || 'tenant-default';
+  return evaluateMatchingModuleWorkflows(tenantId, targetModule, triggerType, eventPayload);
 }
 
 /**
@@ -258,15 +244,43 @@ export function createWorkflowWorker(concurrency = 5): Worker {
       let customResults: any[] = [];
 
       switch (job.name) {
-        case 'deal.stage_updated':
-          systemResult = await processDealStageUpdated(job.data as DealStageUpdatedPayload);
-          customResults = await evaluateCustomWorkflows('deals', job.data);
+        case 'deal.stage_updated': {
+          const dealData = job.data as DealStageUpdatedPayload;
+          systemResult = await processDealStageUpdated(dealData);
+          const dealRecord = await prisma.deal.findFirst({ where: { id: dealData.dealId, tenantId: dealData.tenantId } }).catch(() => null);
+          customResults = await evaluateCustomWorkflows(
+            'deals',
+            { ...(dealRecord || {}), ...dealData, entityId: dealData.dealId, stage: dealData.newStage },
+            'on_stage_change'
+          );
           return { systemResult, customResults };
+        }
 
-        case 'task.status_changed':
-          systemResult = await processTaskStatusChanged(job.data as TaskStatusChangedPayload);
-          customResults = await evaluateCustomWorkflows('tasks', job.data);
+        case 'task.status_changed': {
+          const taskData = job.data as TaskStatusChangedPayload;
+          systemResult = await processTaskStatusChanged(taskData);
+          const taskRecord = await prisma.task.findFirst({ where: { id: taskData.taskId, tenantId: taskData.tenantId } }).catch(() => null);
+          customResults = await evaluateCustomWorkflows(
+            'tasks',
+            { ...(taskRecord || {}), ...taskData, entityId: taskData.taskId, status: taskData.newStatus },
+            'on_stage_change'
+          );
           return { systemResult, customResults };
+        }
+
+        case 'module.lifecycle_event': {
+          const { tenantId, targetModule, triggerType, payload } = job.data;
+          customResults = await evaluateMatchingModuleWorkflows(tenantId, targetModule, triggerType, payload);
+          return { customResults };
+        }
+
+        case 'workflow.resume_after_delay': {
+          const { tenantId, workflowId, payload } = job.data;
+          const rule = await prisma.workflowRule.findFirst({ where: { id: workflowId, tenantId, isActive: true } });
+          if (!rule) return { skipped: true, reason: 'workflow_inactive_or_missing' };
+          const resumeResult = await executeWorkflow(rule, payload);
+          return { resumeResult };
+        }
 
         default:
           console.warn(`[WorkflowWorker] Unrecognized job name: ${job.name}`);

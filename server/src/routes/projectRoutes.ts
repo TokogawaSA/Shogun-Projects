@@ -29,8 +29,24 @@ import {
   createSiteReport,
   getSubConsultantLedger,
 } from '../controllers/aecProjectController.js';
+import {
+  getProjectTemplates,
+  getProjectTemplate,
+  createProjectTemplate,
+  updateProjectTemplate,
+  deleteProjectTemplate,
+  instantiateProjectTemplate,
+} from '../controllers/projectTemplateController.js';
 
 export const projectRouter = Router();
+
+// Project Templates (must be registered before /:id so Express does not match "templates" as :id)
+projectRouter.get('/templates', getProjectTemplates);
+projectRouter.get('/templates/:id', getProjectTemplate);
+projectRouter.post('/templates', createProjectTemplate);
+projectRouter.put('/templates/:id', updateProjectTemplate);
+projectRouter.delete('/templates/:id', deleteProjectTemplate);
+projectRouter.post('/templates/:id/instantiate', instantiateProjectTemplate);
 
 // Projects
 projectRouter.get('/', getProjects);

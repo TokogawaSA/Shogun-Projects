@@ -16,6 +16,8 @@ import {
 import clsx from 'clsx';
 import { useAuth } from '../../../context/AuthContext';
 import { useCatalog } from '../hooks/useCatalog';
+import { useSettings } from '../../../context/SettingsContext';
+import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
 import {
   BusinessDetails,
   ClientBillingDetails,
@@ -88,6 +90,8 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
   const { user, tenant } = useAuth();
   const tenantId = user?.tenantId || 'tenant-default';
   const { items: catalogItems } = useCatalog();
+  const { getNextFormattedId, getPicklistValues, canPerformModuleAction } = useSettings();
+  const invoiceStatusOptions = getPicklistValues('invoices', 'status');
 
   const queryAccountId = searchParams.get('accountId');
   const queryProjectId = searchParams.get('projectId');
@@ -143,6 +147,7 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
   const [payments, setPayments] = useState<InvoicePaymentRecord[]>([]);
   const [paymentTerms, setPaymentTerms] = useState<string>('');
   const [termsAndConditions, setTermsAndConditions] = useState<string>('');
+  const [customFields, setCustomFields] = useState<Record<string, any>>({});
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
 
@@ -177,6 +182,7 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
     setPayments(Array.isArray(inv.payments) ? inv.payments : []);
     setPaymentTerms(inv.paymentTerms || '');
     setTermsAndConditions(inv.termsAndConditions || '');
+    setCustomFields((inv as any).customFields || {});
   }, []);
 
   const loadData = useCallback(async () => {
@@ -197,7 +203,8 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
       if (isNewMode) {
         const today = todayIsoDate();
         setActiveInvoiceId(`inv-${Date.now().toString(36)}`);
-        setInvoiceNumber(`INV-${String(invList.length + 1).padStart(4, '0')}`);
+        setInvoiceNumber(getNextFormattedId('invoices'));
+        setCustomFields({});
         setTitle('');
         setStatus('DRAFT');
         setQuoteId(null);
@@ -410,9 +417,10 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
     paymentTerms,
     termsAndConditions,
     payments,
+    customFields,
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-  });
+  } as TaxInvoice);
 
   const handleSaveInvoice = async () => {
     setIsSaving(true);
@@ -546,11 +554,11 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
                 onChange={(e) => setStatus(e.target.value as TaxInvoiceStatus)}
                 className="text-xs font-medium px-3 py-1.5 rounded-xl border bg-slate-800 text-slate-200 border-slate-700"
               >
-                <option value="DRAFT">Draft</option>
-                <option value="ISSUED">Issued</option>
-                <option value="PARTIALLY_PAID">Partially Paid</option>
-                <option value="PAID">Paid</option>
-                <option value="VOID">Void</option>
+                {invoiceStatusOptions.map((st) => (
+                  <option key={st} value={st}>
+                    {st}
+                  </option>
+                ))}
               </select>
 
               <button
@@ -820,6 +828,12 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
               </div>
             </div>
 
+            <ModuleCustomFieldsSection
+              module="invoices"
+              values={customFields}
+              onChange={setCustomFields}
+            />
+
             {/* Terms, Recorded Payments & Summary */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="lg:col-span-2 space-y-4">
@@ -983,14 +997,16 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
             </select>
           )}
 
-          <button
-            type="button"
-            onClick={() => navigate('/catalog/invoices/new')}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 flex items-center gap-1.5 transition"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Invoice</span>
-          </button>
+          {canPerformModuleAction('invoices', 'create') && (
+            <button
+              type="button"
+              onClick={() => navigate('/catalog/invoices/new')}
+              className="px-3.5 py-1.5 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 flex items-center gap-1.5 transition"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Invoice</span>
+            </button>
+          )}
         </div>
       </div>
 

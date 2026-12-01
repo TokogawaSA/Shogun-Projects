@@ -1,25 +1,32 @@
 /**
- * VTiger-Style Settings & Administration Hub Type Definitions
- * Antigravity 2.0 Multi-Tenant Schema
- * 
- * Target collections:
- * - System Config: tenants/{tenantId}/config/system
- * - Roles & Profiles: tenants/{tenantId}/profiles & tenants/{tenantId}/roles
- * - Module Custom Fields & Layouts: tenants/{tenantId}/module_schemas/{moduleName}
- * - Workflow Rules: tenants/{tenantId}/workflows
- * - Email Configuration & Templates: tenants/{tenantId}/email_config & tenants/{tenantId}/templates
+ * Unified Multi-Module Settings, Customization & Governance Type Definitions
+ * Shogun Projects 2.0 - Multi-Tenant PostgreSQL JSONB Architecture
  */
 
 // ==========================================
-// Module Names & Base Identifiers
+// 1. Canonical 13 Application & Server Modules
 // ==========================================
 
-export type SupportedModule = 'projects' | 'tasks' | 'accounts' | 'contacts' | 'deals';
+export type SupportedModule =
+  | 'leads'
+  | 'accounts'
+  | 'contacts'
+  | 'deals'
+  | 'projects'
+  | 'tasks'
+  | 'catalog'
+  | 'quotes'
+  | 'invoices'
+  | 'bookings'
+  | 'social'
+  | 'accounting'
+  | 'ecommerce';
+
 export type ModuleName = SupportedModule | (string & {});
 export type FieldName = string;
 
 // ==========================================
-// 1. System Config (tenants/{tenantId}/config/system)
+// 2. System Configuration & Governance
 // ==========================================
 
 export interface CompanyDetails {
@@ -28,7 +35,7 @@ export interface CompanyDetails {
   logoUrl?: string;
   timezone: string;
   currency: string;
-  fiscalYearStart: string; // e.g. 'January' or '01-01'
+  fiscalYearStart: string;
 }
 
 export type ActiveModules = Record<SupportedModule, boolean> & Record<string, boolean>;
@@ -39,18 +46,111 @@ export interface AutoNumberingRule {
   padZeroes: number;
 }
 
-export type AutoNumberingConfig = Record<string, AutoNumberingRule>;
+export type AutoNumberingConfig = Record<SupportedModule, AutoNumberingRule> &
+  Record<string, AutoNumberingRule>;
+
+export type SharingAccessMode = 'private' | 'public_read_only' | 'public_read_write';
+export type SharingAccessLevel = SharingAccessMode;
+
+export interface DataSharingRule {
+  module: SupportedModule;
+  defaultAccess: SharingAccessMode;
+  allowHierarchyRollup?: boolean;
+  allowHierarchyOverride?: boolean;
+  updatedAt?: string;
+}
+
+export type SharingRulesConfig = Record<SupportedModule, DataSharingRule> &
+  Record<string, DataSharingRule>;
+
+export interface NotificationChannelPref {
+  id: string;
+  label?: string;
+  event?: string;
+  description?: string;
+  module?: SupportedModule | 'system';
+  targetModule?: SupportedModule | 'system';
+  inAppRealtime: boolean;
+  emailAlert: boolean;
+  webhookDispatch: boolean;
+}
+
+export interface ScheduledCronJobConfig {
+  id: string;
+  name: string;
+  description?: string;
+  cronExpression: string;
+  targetModule: SupportedModule;
+  actionType: 'run_workflow' | 'health_check' | 'recurring_tasks' | 'overdue_digest' | 'popia_sweep';
+  workflowId?: string;
+  isActive: boolean;
+  lastRunAt?: string | null;
+  lastStatus?: 'idle' | 'success' | 'failed';
+}
+
+export interface WebhookEndpointConfig {
+  id: string;
+  name: string;
+  direction: 'inbound' | 'outbound';
+  targetModule: SupportedModule;
+  events: WorkflowTriggerType[];
+  url: string;
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH';
+  secretToken?: string;
+  isActive: boolean;
+  createdAt?: string;
+  lastTriggeredAt?: string | null;
+}
+
+export type SystemPicklistsMap = Record<
+  string, // `${module}.${fieldName}`
+  string[]
+>;
+
+export interface StandardFieldOverride {
+  label?: string;
+  isRequired?: boolean;
+  isHidden?: boolean;
+  isReadOnly?: boolean;
+  placeholder?: string;
+  tooltip?: string;
+  defaultValue?: any;
+  sortOrder?: number;
+  blockId?: string;
+}
+
+export type StandardFieldOverridesMap = Record<
+  string, // moduleName
+  Record<string, StandardFieldOverride> // fieldKey -> override
+>;
+
+export interface ModuleCustomizationOverride {
+  label?: string;
+  singularLabel?: string;
+  shortLabel?: string;
+  description?: string;
+}
+
+export type ModuleOverridesMap = Record<string, ModuleCustomizationOverride>;
 
 export interface SystemConfig {
+  tenantId?: string;
   companyDetails: CompanyDetails;
   activeModules: ActiveModules;
   autoNumbering: AutoNumberingConfig;
+  sharingRules?: SharingRulesConfig;
+  notifications?: NotificationChannelPref[];
+  cronJobs?: ScheduledCronJobConfig[];
+  webhooks?: WebhookEndpointConfig[];
+  systemPicklists?: SystemPicklistsMap;
+  standardFieldOverrides?: StandardFieldOverridesMap;
+  moduleOverrides?: ModuleOverridesMap;
   updatedAt?: string;
   updatedBy?: string;
 }
 
 // ==========================================
-// 2. Roles & Profiles (tenants/{tenantId}/profiles & roles)
+// 3. RBAC Roles & Profiles
 // ==========================================
 
 export interface ModuleCrudPermissions {
@@ -83,17 +183,21 @@ export interface Role {
 }
 
 // ==========================================
-// 3. Module Custom Fields & Layouts (tenants/{tenantId}/module_schemas/{moduleName})
+// 4. Module Custom Fields & Block Layouts
 // ==========================================
 
-export type FieldType = 
-  | 'text' 
-  | 'number' 
-  | 'picklist' 
-  | 'date' 
-  | 'boolean' 
-  | 'user' 
-  | 'currency';
+export type FieldType =
+  | 'text'
+  | 'textarea'
+  | 'number'
+  | 'currency'
+  | 'picklist'
+  | 'date'
+  | 'boolean'
+  | 'email'
+  | 'phone'
+  | 'url'
+  | 'user';
 
 export interface LayoutBlock {
   blockId: string;
@@ -111,27 +215,32 @@ export interface CustomField {
   isUnique: boolean;
   picklistValues?: string[];
   defaultValue?: any;
+  placeholder?: string;
   sortOrder: number;
 }
 
 export interface ModuleSchema {
+  id?: string;
   moduleName: ModuleName;
   blocks: LayoutBlock[];
   fields: CustomField[];
+  standardFieldOverrides?: Record<string, StandardFieldOverride>;
   updatedAt?: string;
 }
 
 // ==========================================
-// 4. Workflow Rules (tenants/{tenantId}/workflows)
+// 5. Workflow Rules & Execution Telemetry
 // ==========================================
 
-export type WorkflowConditionOperator = 
-  | 'equals' 
-  | 'not_equals' 
-  | 'greater_than' 
+export type WorkflowConditionOperator =
+  | 'equals'
+  | 'not_equals'
+  | 'greater_than'
   | 'less_than'
-  | 'contains' 
+  | 'contains'
+  | 'not_contains'
   | 'starts_with'
+  | 'in'
   | 'is_empty'
   | 'is_not_empty';
 
@@ -143,99 +252,81 @@ export interface WorkflowCondition {
   value: any;
 }
 
-export type WorkflowTriggerType = 
-  | 'on_create' 
-  | 'on_update' 
-  | 'on_stage_change' 
+export type WorkflowTriggerType =
+  | 'on_create'
+  | 'on_update'
+  | 'on_stage_change'
+  | 'on_delete'
+  | 'on_form_submit'
+  | 'on_inbound_webhook'
   | 'time_based_cron';
 
-export interface SendEmailActionPayload {
-  type: 'send_email';
-  templateId?: string;
-  recipientField?: string;
-  customRecipient?: string;
-  subject?: string;
-  bodyHtml?: string;
-  config?: {
-    templateId?: string;
-    recipientField?: string;
-    customRecipient?: string;
-    subject?: string;
-    bodyHtml?: string;
-  };
+export interface WorkflowAction {
+  type:
+  | 'send_email'
+  | 'create_task'
+  | 'update_field'
+  | 'create_record'
+  | 'trigger_project_template'
+  | 'send_notification'
+  | 'call_webhook';
+  config?: Record<string, any>;
+  [key: string]: any;
 }
-
-export interface CreateTaskActionPayload {
-  type: 'create_task';
-  title?: string;
-  taskTitle?: string;
-  description?: string;
-  priority?: 'low' | 'medium' | 'high' | 'urgent' | string;
-  dueDaysFromTrigger?: number;
-  dueInDays?: number;
-  assignedUserId?: string;
-  config?: {
-    taskTitle?: string;
-    title?: string;
-    description?: string;
-    priority?: 'low' | 'medium' | 'high' | 'urgent' | string;
-    dueInDays?: number;
-    dueDaysFromTrigger?: number;
-    assignedUserId?: string;
-  };
-}
-
-export interface UpdateFieldActionPayload {
-  type: 'update_field';
-  fieldName?: string;
-  targetField?: string;
-  value?: any;
-  newValue?: any;
-  config?: {
-    targetField?: string;
-    fieldName?: string;
-    newValue?: any;
-    value?: any;
-  };
-}
-
-export interface CallWebhookActionPayload {
-  type: 'call_webhook';
-  url?: string;
-  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | string;
-  headers?: Record<string, string>;
-  payloadTemplate?: string;
-  config?: {
-    url?: string;
-    method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | string;
-    headers?: Record<string, string>;
-    payloadTemplate?: string;
-  };
-}
-
-export type WorkflowAction = 
-  | SendEmailActionPayload 
-  | CreateTaskActionPayload 
-  | UpdateFieldActionPayload 
-  | CallWebhookActionPayload;
 
 export interface WorkflowRule {
   id: string;
-  title?: string;
+  title: string;
   name?: string;
   description?: string;
-  targetModule: ModuleName;
+  targetModule: SupportedModule;
   triggerType: WorkflowTriggerType;
   conditions: WorkflowCondition[];
   actions: WorkflowAction[];
   isActive: boolean;
-  graphData?: any; // Intermediate Representation (IR): { trigger, nodes, edges }
+  graphData?: {
+    id?: string;
+    trigger?: {
+      id: string;
+      type: 'event_trigger';
+      module: SupportedModule;
+      event: WorkflowTriggerType;
+      fromStage?: string;
+      targetStage?: string;
+      cronExpression?: string;
+      label?: string;
+    };
+    nodes: any[];
+    edges: any[];
+  } | null;
   createdAt?: string;
   updatedAt?: string;
 }
 
+export interface WorkflowExecutionLog {
+  id: string;
+  workflowId: string;
+  workflowTitle: string;
+  workflowName?: string;
+  targetModule: string;
+  triggerType: string;
+  entityId?: string;
+  status: 'success' | 'failed' | 'skipped';
+  executedNodeIds: string[];
+  actionsPerformed: Array<{
+    nodeId: string;
+    type: string;
+    details: any;
+  }>;
+  durationMs?: number;
+  isSimulation?: boolean;
+  error?: string;
+  timestamp: string;
+  executedAt?: string;
+}
+
 // ==========================================
-// 5. Email Configuration & Templates (tenants/{tenantId}/email_config & templates)
+// 6. Email Gateway & Templates
 // ==========================================
 
 export type EmailProvider = 'smtp' | 'sendgrid' | 'mailgun';
@@ -251,13 +342,10 @@ export interface SmtpSettings {
 
 export interface EmailConfig {
   provider: EmailProvider;
-  fromEmail?: string;
-  senderEmail?: string;
-  fromName?: string;
-  senderName?: string;
+  senderName: string;
+  senderEmail: string;
   apiKey?: string;
   domain?: string;
-  smtpSettings?: SmtpSettings;
   smtp?: SmtpSettings;
   updatedAt?: string;
   updatedBy?: string;
@@ -266,12 +354,37 @@ export interface EmailConfig {
 export interface EmailTemplate {
   id: string;
   name: string;
-  module?: ModuleName;
-  targetModule?: ModuleName;
+  targetModule: SupportedModule;
+  module?: SupportedModule;
   subject: string;
+  htmlBody: string;
   bodyHtml?: string;
-  htmlBody?: string;
   createdAt?: string;
   updatedAt?: string;
   updatedBy?: string;
+}
+
+export interface TenantUser {
+  id: string;
+  uid?: string;
+  email: string;
+  displayName?: string;
+  name?: string;
+  role?: string;
+  profileId?: string;
+  isActive?: boolean;
+}
+
+export interface UnifiedAuditRecord {
+  id: string;
+  source: 'system_audit' | 'audit_trail' | 'entity_activity' | 'workflow_run';
+  actor: string;
+  action: string;
+  module: string;
+  entityType?: string;
+  entityId: string;
+  description: string;
+  status: 'success' | 'failed' | 'info';
+  metadata?: any;
+  timestamp: string;
 }

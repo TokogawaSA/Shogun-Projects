@@ -14,6 +14,7 @@ import {
   Columns3
 } from 'lucide-react';
 import { ProjectWorkspaceMeta, Task, Milestone, TaskStatusColumn } from '../types';
+import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
 
 interface ProjectOverviewProps {
   project: ProjectWorkspaceMeta;
@@ -305,6 +306,16 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Tenant-Configured Project Custom Fields */}
+      <ModuleCustomFieldsSection
+        module="projects"
+        values={(project as any).customFields || {}}
+        onChange={(nextCustomFields) => {
+          void onUpdateProject({ customFields: nextCustomFields } as any);
+        }}
+        compact
+      />
     </div>
   );
 };

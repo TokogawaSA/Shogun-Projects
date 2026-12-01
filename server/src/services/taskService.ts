@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { enqueueWorkflowEvent } from '../queues/index.js';
+import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 
 export interface UpdateTaskInput {
   title?: string;
@@ -74,24 +75,49 @@ export async function updateTaskWithEvents(
       },
     });
 
-    // 3. If status changed, enqueue domain event to BullMQ
+    // 3. Dispatch workflow events (BullMQ when workers + Redis enabled, inline fallback otherwise)
     if (isStatusChanging && input.status) {
-      try {
-        await enqueueWorkflowEvent(
-          'task.status_changed',
-          {
-            tenantId,
-            taskId,
-            projectId: existing.projectId,
+      if (process.env.ENABLE_WORKERS === 'true' && process.env.REDIS_URL) {
+        try {
+          await enqueueWorkflowEvent(
+            'task.status_changed',
+            {
+              tenantId,
+              taskId,
+              projectId: existing.projectId,
+              previousStatus: prevStatus,
+              newStatus: input.status,
+              userId,
+            },
+            `workflow-task-${taskId}-${input.status}-${Date.now()}`
+          );
+        } catch (err: any) {
+          console.warn(`[taskService] Could not enqueue task.status_changed event to Redis:`, err.message);
+          dispatchModuleWorkflowEvent(tenantId, 'tasks', 'on_stage_change', {
+            ...updated,
+            entityId: taskId,
             previousStatus: prevStatus,
+            newStage: input.status,
             newStatus: input.status,
             userId,
-          },
-          `workflow-task-${taskId}-${input.status}-${Date.now()}`
-        );
-      } catch (err: any) {
-        console.warn(`[taskService] Could not enqueue task.status_changed event to Redis:`, err.message);
+          });
+        }
+      } else {
+        dispatchModuleWorkflowEvent(tenantId, 'tasks', 'on_stage_change', {
+          ...updated,
+          entityId: taskId,
+          previousStatus: prevStatus,
+          newStage: input.status,
+          newStatus: input.status,
+          userId,
+        });
       }
+    } else {
+      dispatchModuleWorkflowEvent(tenantId, 'tasks', 'on_update', {
+        ...updated,
+        entityId: taskId,
+        userId,
+      });
     }
 
     return updated;

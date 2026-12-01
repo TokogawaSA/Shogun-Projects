@@ -8,6 +8,12 @@ import {
   generateNextTaxInvoiceNumber,
   type SaTaxMode,
 } from '../services/saTaxService.js';
+import {
+  nextAutoNumber,
+  saveEntityCustomFields,
+  hydrateEntitiesCustomFields,
+} from '../services/customizationService.js';
+import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 
 // ============================================================================
 // 1. PRODUCTS & SERVICES CRUD
@@ -27,7 +33,8 @@ export async function getProducts(req: Request, res: Response): Promise<void> {
       where: { tenantId },
       orderBy: { createdAt: 'desc' },
     });
-    res.json(products);
+    const hydrated = await hydrateEntitiesCustomFields(tenantId, 'catalog', products);
+    res.json(hydrated);
   } catch (err: any) {
     sendCatalogError(res, 'Failed to fetch products/services.', err);
   }
@@ -58,11 +65,12 @@ export async function createProduct(req: Request, res: Response): Promise<void> 
     const tenantId = req.user!.tenantId;
     const data = req.body;
 
+    const sku = data.sku || (await nextAutoNumber(tenantId, 'catalog', 'SKU-'));
     const product = await prisma.productOrService.create({
       data: {
         tenantId,
         type: data.type || 'product',
-        sku: data.sku || `SKU-${Date.now().toString().slice(-6)}`,
+        sku,
         name: data.name,
         description: data.description,
         unitPrice: Number(data.unitPrice || 0),
@@ -76,7 +84,18 @@ export async function createProduct(req: Request, res: Response): Promise<void> 
       },
     });
 
-    res.status(201).json(product);
+    if (data.customFields && typeof data.customFields === 'object') {
+      await saveEntityCustomFields(tenantId, 'catalog', product.id, data.customFields, req.user?.userId);
+    }
+
+    dispatchModuleWorkflowEvent(tenantId, 'catalog', 'on_create', {
+      ...product,
+      customFields: data.customFields || {},
+      entityId: product.id,
+      userId: req.user?.userId,
+    });
+
+    res.status(201).json({ ...product, customFields: data.customFields || {} });
   } catch (err: any) {
     sendCatalogError(res, 'Failed to create product.', err);
   }
@@ -112,7 +131,18 @@ export async function updateProduct(req: Request, res: Response): Promise<void> 
       },
     });
 
-    res.json(updated);
+    if (data.customFields && typeof data.customFields === 'object') {
+      await saveEntityCustomFields(tenantId, 'catalog', updated.id, data.customFields, req.user?.userId);
+    }
+    const [hydrated] = await hydrateEntitiesCustomFields(tenantId, 'catalog', [updated]);
+
+    dispatchModuleWorkflowEvent(tenantId, 'catalog', 'on_update', {
+      ...hydrated,
+      entityId: updated.id,
+      userId: req.user?.userId,
+    });
+
+    res.json(hydrated);
   } catch (err: any) {
     sendCatalogError(res, 'Failed to update product.', err);
   }
@@ -308,22 +338,23 @@ interface PackedQuoteMeta {
   linkedInvoiceId?: string | null;
   linkedInvoiceNumber?: string | null;
   lineItemExtras?: QuoteLineItemExtra[];
+  customFields?: Record<string, any>;
   notes?: string;
 }
 
 function packQuoteNotesMeta(data: Record<string, any>): string | null {
   const lineItemExtras: QuoteLineItemExtra[] = Array.isArray(data.lineItems)
     ? data.lineItems.map((item: any) => ({
-        ...(item.sku ? { sku: String(item.sku) } : {}),
-        ...(item.unitLabel ? { unitLabel: String(item.unitLabel) } : {}),
-        ...(item.sourceCurrency ? { sourceCurrency: String(item.sourceCurrency) } : {}),
-        ...(item.baseForeignUnitPrice !== undefined
-          ? { baseForeignUnitPrice: Number(item.baseForeignUnitPrice) }
-          : {}),
-        ...(item.baseForeignCostPrice !== undefined
-          ? { baseForeignCostPrice: Number(item.baseForeignCostPrice) }
-          : {}),
-      }))
+      ...(item.sku ? { sku: String(item.sku) } : {}),
+      ...(item.unitLabel ? { unitLabel: String(item.unitLabel) } : {}),
+      ...(item.sourceCurrency ? { sourceCurrency: String(item.sourceCurrency) } : {}),
+      ...(item.baseForeignUnitPrice !== undefined
+        ? { baseForeignUnitPrice: Number(item.baseForeignUnitPrice) }
+        : {}),
+      ...(item.baseForeignCostPrice !== undefined
+        ? { baseForeignCostPrice: Number(item.baseForeignCostPrice) }
+        : {}),
+    }))
     : [];
 
   const meta: PackedQuoteMeta = {
@@ -340,6 +371,7 @@ function packQuoteNotesMeta(data: Record<string, any>): string | null {
       ? { linkedInvoiceNumber: data.linkedInvoiceNumber }
       : {}),
     ...(lineItemExtras.some((e) => Object.keys(e).length > 0) ? { lineItemExtras } : {}),
+    ...(data.customFields && typeof data.customFields === 'object' ? { customFields: data.customFields } : {}),
     ...(data.notes ? { notes: String(data.notes) } : {}),
   };
 
@@ -369,9 +401,9 @@ function unpackQuoteRecord(quote: any): any {
   const extras = Array.isArray(unpacked.lineItemExtras) ? unpacked.lineItemExtras : [];
   const hydratedLineItems = Array.isArray(quote.lineItems)
     ? quote.lineItems.map((li: any, idx: number) => ({
-        ...li,
-        ...(extras[idx] || {}),
-      }))
+      ...li,
+      ...(extras[idx] || {}),
+    }))
     : [];
 
   return {
@@ -391,6 +423,7 @@ function unpackQuoteRecord(quote: any): any {
     termsAndConditions: unpacked.termsAndConditions,
     linkedInvoiceId: unpacked.linkedInvoiceId ?? null,
     linkedInvoiceNumber: unpacked.linkedInvoiceNumber ?? null,
+    customFields: unpacked.customFields || {},
     notes: plainNotes,
     lineItems: hydratedLineItems,
   };
@@ -399,6 +432,7 @@ function unpackQuoteRecord(quote: any): any {
 function extractInvoiceMetaPayload(data: Record<string, any>): Record<string, any> {
   return {
     ...(data.title !== undefined ? { title: data.title } : {}),
+    ...(data.customFields !== undefined ? { customFields: data.customFields } : {}),
     ...(data.quoteNumber !== undefined ? { quoteNumber: data.quoteNumber } : {}),
     ...(data.poNumber !== undefined ? { poNumber: data.poNumber } : {}),
     ...(data.issueDate !== undefined ? { issueDate: data.issueDate } : {}),
@@ -524,14 +558,20 @@ export async function upsertQuote(req: Request, res: Response): Promise<void> {
     const vatCalc = calculateSaVat(Math.max(0, taxableInput), taxMode, data.vatRate ?? '0.1500');
     const packedNotes = packQuoteNotesMeta(data);
 
+    const autoQuoteNumber = data.quoteNumber || (targetId ? undefined : await nextAutoNumber(tenantId, 'quotes', 'QT-'));
+    let prevQuoteStatus: string | undefined;
+    let wasExistingQuote = false;
+
     const quote = await withTenantTx(tenantId, async (tx) => {
       const existing = targetId
         ? await tx.quote.findFirst({ where: { id: targetId, tenantId } })
         : null;
+      wasExistingQuote = Boolean(existing);
+      prevQuoteStatus = existing?.status;
 
       const quotePayload = {
         tenantId,
-        quoteNumber: data.quoteNumber || `QT-${Date.now().toString().slice(-6)}`,
+        quoteNumber: data.quoteNumber || existing?.quoteNumber || autoQuoteNumber || `QT-${Date.now().toString().slice(-6)}`,
         title: data.title || 'Commercial Proposal',
         dealId: data.dealId || null,
         accountId: data.accountId || data.clientDetails?.accountId || null,
@@ -561,11 +601,11 @@ export async function upsertQuote(req: Request, res: Response): Promise<void> {
       const saved = existing
         ? await tx.quote.update({ where: { id: existing.id }, data: quotePayload })
         : await tx.quote.create({
-            data: {
-              ...(targetId ? { id: String(targetId) } : {}),
-              ...quotePayload,
-            },
-          });
+          data: {
+            ...(targetId ? { id: String(targetId) } : {}),
+            ...quotePayload,
+          },
+        });
 
       if (Array.isArray(data.lineItems)) {
         await tx.lineItem.deleteMany({ where: { quoteId: saved.id } });
@@ -595,7 +635,22 @@ export async function upsertQuote(req: Request, res: Response): Promise<void> {
       });
     });
 
-    res.status(201).json(unpackQuoteRecord(quote));
+    const unpackedQuote = unpackQuoteRecord(quote);
+    const quoteTrigger = !wasExistingQuote
+      ? 'on_create'
+      : prevQuoteStatus && prevQuoteStatus !== unpackedQuote.status
+        ? 'on_stage_change'
+        : 'on_update';
+
+    dispatchModuleWorkflowEvent(tenantId, 'quotes', quoteTrigger, {
+      ...unpackedQuote,
+      entityId: unpackedQuote.id,
+      previousStage: prevQuoteStatus,
+      newStage: unpackedQuote.status,
+      userId: req.user?.userId,
+    });
+
+    res.status(201).json(unpackedQuote);
   } catch (err: any) {
     sendCatalogError(res, 'Failed to save SARS VAT quote.', err);
   }
@@ -718,6 +773,13 @@ export async function createTaxInvoice(req: Request, res: Response): Promise<voi
       }
     }
 
+    dispatchModuleWorkflowEvent(tenantId, 'invoices', 'on_create', {
+      ...invoice,
+      entityId: invoice.id,
+      newStage: invoice.status,
+      userId,
+    });
+
     res.status(201).json(invoice);
   } catch (err: any) {
     sendCatalogError(res, 'Failed to create SARS tax invoice.', err);
@@ -794,6 +856,18 @@ export async function updateTaxInvoice(req: Request, res: Response): Promise<voi
       res.status(404).json({ error: 'TaxInvoice not found.' });
       return;
     }
+
+    dispatchModuleWorkflowEvent(
+      tenantId,
+      'invoices',
+      data.status ? 'on_stage_change' : 'on_update',
+      {
+        ...updated,
+        entityId: updated.id,
+        newStage: updated.status,
+        userId,
+      }
+    );
 
     res.json(updated);
   } catch (err: any) {

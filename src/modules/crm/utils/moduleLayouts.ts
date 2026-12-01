@@ -4,7 +4,13 @@
  * supporting both B2B (Business/Organization) and B2C (Individual/Consumer) workflows.
  */
 
-import { EntityModuleName, BlockLayout, CustomerSegment } from '../../../types/crmEntities';
+import { EntityModuleName, BlockLayout, CustomerSegment, FieldDefinition } from '../../../types/crmEntities';
+import {
+  FieldPermissionLevel,
+  ModuleSchema,
+  StandardFieldOverride,
+  SupportedModule,
+} from '../../../types/settings';
 import { filterBlocksBySegment } from './customerSegment';
 
 const SEGMENT_FIELD = (sortOrder: number) => ({
@@ -472,4 +478,143 @@ export function getModuleLayoutForSegment(
 ): BlockLayout[] {
   const baseBlocks = DEFAULT_MODULE_LAYOUTS[moduleName] || DEFAULT_MODULE_LAYOUTS.leads;
   return filterBlocksBySegment(baseBlocks, segment);
+}
+
+/**
+ * Merges live Settings customizations (standard field overrides, custom blocks,
+ * custom fields, dynamic picklists, and field-level RBAC security) into a CRM
+ * module's 2-column block layout.
+ */
+export function buildCustomizedModuleLayout(
+  moduleName: EntityModuleName,
+  segment: CustomerSegment,
+  options?: {
+    schema?: ModuleSchema | null;
+    standardFieldOverrides?: Record<string, StandardFieldOverride>;
+    getPicklistValues?: (mod: SupportedModule, fieldKey: string) => string[];
+    getFieldPermission?: (mod: SupportedModule, fieldKey: string) => FieldPermissionLevel;
+  }
+): BlockLayout[] {
+  const segmentedBlocks = getModuleLayoutForSegment(moduleName, segment);
+  const schema = options?.schema;
+  const stdOverrides =
+    options?.standardFieldOverrides || schema?.standardFieldOverrides || {};
+  const getPicklist = options?.getPicklistValues;
+  const getPerm = options?.getFieldPermission;
+
+  // Map layout display field names to canonical registry field keys when they differ
+  const resolveStdOverride = (fieldName: string): StandardFieldOverride | undefined => {
+    if (stdOverrides[fieldName]) return stdOverrides[fieldName];
+    if (fieldName === 'assignedUserName') return stdOverrides.assignedUserId;
+    if (fieldName === 'accountName') return stdOverrides.accountId;
+    if (fieldName === 'contactName') return stdOverrides.contactId;
+    return undefined;
+  };
+
+  const mapCustomType = (t: string): FieldDefinition['type'] => {
+    switch (t) {
+      case 'textarea':
+      case 'number':
+      case 'currency':
+      case 'date':
+      case 'picklist':
+      case 'boolean':
+      case 'email':
+      case 'phone':
+      case 'url':
+      case 'user':
+        return t;
+      default:
+        return 'text';
+    }
+  };
+
+  // 1. Apply standard field overrides, dynamic picklists & field-level RBAC to built-in blocks
+  const mergedBaseBlocks: BlockLayout[] = segmentedBlocks
+    .map((blk) => {
+      const updatedFields = blk.fields
+        .filter((f) => {
+          const ov = resolveStdOverride(f.name);
+          if (ov?.isHidden) return false;
+          return getPerm ? getPerm(moduleName, f.name) !== 'hidden' : true;
+        })
+        .map((f) => {
+          const ov = resolveStdOverride(f.name);
+          const perm = getPerm ? getPerm(moduleName, f.name) : 'read_write';
+          let picklistValues = f.picklistValues;
+          if (f.type === 'picklist' && getPicklist && !f.name.startsWith('customFields.')) {
+            const dynOpts = getPicklist(moduleName, f.name);
+            if (dynOpts && dynOpts.length > 0) {
+              picklistValues = dynOpts;
+            }
+          }
+          return {
+            ...f,
+            label: ov?.label && ov.label.trim() !== '' ? ov.label : f.label,
+            isRequired: ov?.isRequired !== undefined ? ov.isRequired : f.isRequired,
+            isReadOnly:
+              (ov?.isReadOnly !== undefined ? ov.isReadOnly : Boolean(f.isReadOnly)) ||
+              perm === 'read_only',
+            placeholder: ov?.placeholder !== undefined && ov.placeholder !== '' ? ov.placeholder : f.placeholder,
+            tooltip: ov?.tooltip !== undefined && ov.tooltip !== '' ? ov.tooltip : f.tooltip,
+            defaultValue: ov?.defaultValue !== undefined ? ov.defaultValue : f.defaultValue,
+            sortOrder: ov?.sortOrder !== undefined ? ov.sortOrder : f.sortOrder,
+            picklistValues,
+          };
+        })
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      return { ...blk, fields: updatedFields };
+    })
+    .filter((b) => b.fields.length > 0);
+
+  // 2. Append tenant-configured custom LayoutBlocks & CustomFields
+  if (!schema || (!schema.blocks?.length && !schema.fields?.length)) {
+    return mergedBaseBlocks;
+  }
+
+  const customBlocks: BlockLayout[] = [];
+  const rawBlocks = schema.blocks && schema.blocks.length > 0
+    ? [...schema.blocks].sort((a, b) => a.sortOrder - b.sortOrder)
+    : [{ blockId: 'default_custom', label: 'Custom Fields', sortOrder: 99, isCollapsible: true }];
+
+  rawBlocks.forEach((cBlk, bIdx) => {
+    const rawFields = (schema.fields || []).filter(
+      (cf) => cf.blockId === cBlk.blockId || (!cf.blockId && bIdx === 0)
+    );
+    const mappedFields: FieldDefinition[] = rawFields
+      .filter((cf) => {
+        if (!getPerm) return true;
+        return (
+          getPerm(moduleName, `customFields.${cf.fieldId}`) !== 'hidden' &&
+          getPerm(moduleName, cf.fieldId) !== 'hidden'
+        );
+      })
+      .map((cf, idx) => {
+        const perm = getPerm ? getPerm(moduleName, `customFields.${cf.fieldId}`) : 'read_write';
+        return {
+          name: `customFields.${cf.fieldId}`,
+          label: cf.label,
+          type: mapCustomType(cf.type),
+          column: (idx % 2 === 0 ? 1 : 2) as 1 | 2,
+          sortOrder: cf.sortOrder ?? idx + 1,
+          isRequired: cf.isRequired,
+          isReadOnly: perm === 'read_only',
+          defaultValue: cf.defaultValue,
+          picklistValues: cf.picklistValues,
+        };
+      });
+
+    if (mappedFields.length > 0) {
+      customBlocks.push({
+        id: cBlk.blockId,
+        label: cBlk.label,
+        sortOrder: 50 + bIdx,
+        isCollapsible: cBlk.isCollapsible ?? true,
+        isCollapsedByDefault: false,
+        fields: mappedFields,
+      });
+    }
+  });
+
+  return [...mergedBaseBlocks, ...customBlocks];
 }

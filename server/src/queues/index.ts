@@ -13,6 +13,8 @@ export const QUEUE_NAMES = {
   POPIA_RETENTION: 'shogun-popia-retention-queue',
   BBBEE_EXPIRY: 'shogun-bbbee-expiry-queue',
   ACCOUNTING_SYNC: 'shogun-accounting-sync-queue',
+  ECOMMERCE_INBOUND: 'shogun-ecommerce-inbound-queue',
+  ECOMMERCE_RECONCILE: 'shogun-ecommerce-reconcile-queue',
 } as const;
 
 // Default job options with exponential backoff & retention policies
@@ -40,6 +42,8 @@ let _emailQueue: Queue | null = null;
 let _scheduledJobsQueue: Queue | null = null;
 let _socialAnalysisQueue: Queue | null = null;
 let _accountingSyncQueue: Queue | null = null;
+let _ecommerceInboundQueue: Queue | null = null;
+let _ecommerceReconcileQueue: Queue | null = null;
 
 export function getWorkflowQueue(): Queue {
   if (!_workflowQueue) {
@@ -103,6 +107,39 @@ export function getAccountingSyncQueue(): Queue {
   return _accountingSyncQueue;
 }
 
+export function getEcommerceInboundQueue(): Queue {
+  if (!_ecommerceInboundQueue) {
+    _ecommerceInboundQueue = new Queue(QUEUE_NAMES.ECOMMERCE_INBOUND, {
+      connection: createRedisConnection(),
+      defaultJobOptions: {
+        ...defaultJobOptions,
+        attempts: 5,
+        backoff: {
+          type: 'exponential',
+          delay: 1500,
+        },
+      },
+    });
+    _ecommerceInboundQueue.on('error', (err) =>
+      console.warn('[EcommerceInboundQueue Warning]:', err.message)
+    );
+  }
+  return _ecommerceInboundQueue;
+}
+
+export function getEcommerceReconcileQueue(): Queue {
+  if (!_ecommerceReconcileQueue) {
+    _ecommerceReconcileQueue = new Queue(QUEUE_NAMES.ECOMMERCE_RECONCILE, {
+      connection: createRedisConnection(),
+      defaultJobOptions,
+    });
+    _ecommerceReconcileQueue.on('error', (err) =>
+      console.warn('[EcommerceReconcileQueue Warning]:', err.message)
+    );
+  }
+  return _ecommerceReconcileQueue;
+}
+
 // Proxies for direct backward compatibility
 export const workflowQueue = new Proxy({} as Queue, {
   get: (_target, prop) => (getWorkflowQueue() as any)[prop],
@@ -122,6 +159,14 @@ export const socialAnalysisQueue = new Proxy({} as Queue, {
 
 export const accountingSyncQueue = new Proxy({} as Queue, {
   get: (_target, prop) => (getAccountingSyncQueue() as any)[prop],
+});
+
+export const ecommerceInboundQueue = new Proxy({} as Queue, {
+  get: (_target, prop) => (getEcommerceInboundQueue() as any)[prop],
+});
+
+export const ecommerceReconcileQueue = new Proxy({} as Queue, {
+  get: (_target, prop) => (getEcommerceReconcileQueue() as any)[prop],
 });
 
 export async function queueSocialInteraction(payload: any): Promise<void> {
@@ -190,6 +235,18 @@ export interface AccountingSyncJobPayload {
   currency?: string;
   provider?: 'SAGE_ZA' | 'XERO' | null;
   settledAt?: string;
+}
+
+export interface EcommerceInboundJobPayload {
+  tenantId: string;
+  storeId: string;
+  platform: 'SHOPIFY' | 'WOOCOMMERCE';
+  topic: string;
+  externalId?: string;
+  payload: unknown;
+  receivedAt: string;
+  sourceIp?: string;
+  webhookDeliveryId?: string;
 }
 
 // ============================================================================
@@ -267,6 +324,23 @@ export async function enqueueAccountingSyncJob(
   );
 }
 
+export async function enqueueEcommerceInboundJob(
+  payload: EcommerceInboundJobPayload,
+  customJobId?: string
+) {
+  const queue = getEcommerceInboundQueue();
+  const jobId =
+    customJobId ||
+    `ecom-${payload.platform.toLowerCase()}-${payload.storeId}-${payload.topic.replace(/[^a-z0-9_-]/gi, '_')}-${
+      payload.webhookDeliveryId || payload.externalId || Date.now()
+    }`;
+  return await queue.add(payload.topic, payload, {
+    jobId,
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 1500 },
+  });
+}
+
 export async function closeQueues(): Promise<void> {
   const closers = [];
   if (_workflowQueue) closers.push(_workflowQueue.close());
@@ -274,11 +348,15 @@ export async function closeQueues(): Promise<void> {
   if (_scheduledJobsQueue) closers.push(_scheduledJobsQueue.close());
   if (_socialAnalysisQueue) closers.push(_socialAnalysisQueue.close());
   if (_accountingSyncQueue) closers.push(_accountingSyncQueue.close());
+  if (_ecommerceInboundQueue) closers.push(_ecommerceInboundQueue.close());
+  if (_ecommerceReconcileQueue) closers.push(_ecommerceReconcileQueue.close());
   await Promise.all(closers);
   _workflowQueue = null;
   _emailQueue = null;
   _scheduledJobsQueue = null;
   _socialAnalysisQueue = null;
   _accountingSyncQueue = null;
+  _ecommerceInboundQueue = null;
+  _ecommerceReconcileQueue = null;
 }
 

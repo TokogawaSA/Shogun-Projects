@@ -18,7 +18,6 @@ import {
   createChangeRequest,
   updateChangeRequestStatus,
   getAnalyticsMetrics,
-  evaluateWorkflowRules,
 } from '../controllers/projectManagementController.js';
 
 export const projectManagementRouter = Router();
@@ -58,8 +57,5 @@ projectManagementRouter.put('/change-requests/:id/status', updateChangeRequestSt
 
 // 9. Analytics & Dashboards
 projectManagementRouter.get('/analytics/:projectId', getAnalyticsMetrics);
-
-// 10. Workflow Engine
-projectManagementRouter.post('/workflows/evaluate', evaluateWorkflowRules);
 
 export default projectManagementRouter;

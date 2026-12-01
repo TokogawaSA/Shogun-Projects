@@ -14,6 +14,8 @@ export { ProjectMilestones } from './components/ProjectMilestones';
 export { ProjectOverview } from './components/ProjectOverview';
 export { ProjectGanttTimeline } from './components/ProjectGanttTimeline';
 export { ProjectTimesheetGrid } from './components/ProjectTimesheetGrid';
+export { ProjectTemplatesSection } from './components/ProjectTemplatesSection';
+export { ProjectTemplateEditorModal } from './components/ProjectTemplateEditorModal';
 export { TaskDetailModal } from './components/TaskDetailModal';
 export { CreateTaskModal } from './components/CreateTaskModal';
 export { ColumnConfigModal } from './components/ColumnConfigModal';

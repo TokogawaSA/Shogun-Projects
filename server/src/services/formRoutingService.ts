@@ -1,10 +1,16 @@
 import { prisma } from '../config/db.js';
-import { executeWorkflow } from '../workflows/workflowRunner.js';
+import { executeWorkflow, dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 import {
   findMatchingRoutingRule,
   resolveFormMergeTags,
   FormRoutingConfig,
 } from '../utils/formConditionalEngine.js';
+import {
+  nextAutoNumber,
+  loadTenantFormSubmissions,
+  appendTenantFormSubmission,
+  SupportedModuleKey,
+} from './customizationService.js';
 
 export interface RouteSubmissionOptions {
   tenantId: string;
@@ -34,19 +40,12 @@ export interface RoutingExecutionResult {
   error?: string;
 }
 
-// In-memory persistent submissions cache for tenants (supplements database)
-const submissionsMemoryStore = new Map<string, any[]>();
-
-export function getFormSubmissionsFromStore(formId: string, tenantId: string): any[] {
-  const all = submissionsMemoryStore.get(`${tenantId}_${formId}`) || [];
-  return [...all].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+export async function getFormSubmissionsFromStore(formId: string, tenantId: string): Promise<any[]> {
+  return loadTenantFormSubmissions(tenantId, formId);
 }
 
-export function saveFormSubmissionToStore(tenantId: string, formId: string, record: any): void {
-  const key = `${tenantId}_${formId}`;
-  const existing = submissionsMemoryStore.get(key) || [];
-  existing.unshift(record);
-  submissionsMemoryStore.set(key, existing.slice(0, 200)); // retain last 200 submissions
+export async function saveFormSubmissionToStore(tenantId: string, formId: string, record: any): Promise<void> {
+  await appendTenantFormSubmission(tenantId, formId, record);
 }
 
 /**
@@ -85,8 +84,7 @@ export async function routeFormSubmission(
     // 3. Route to target module
     switch (targetModule) {
       case 'leads': {
-        const leadCount = await prisma.lead.count({ where: { tenantId } }).catch(() => 100);
-        const leadNumber = `LEA-${String(leadCount + 1001).padStart(5, '0')}`;
+        const leadNumber = await nextAutoNumber(tenantId, 'leads', 'LEA-');
 
         const createdLead = await prisma.lead.create({
           data: {
@@ -136,8 +134,7 @@ export async function routeFormSubmission(
           resolvedPayload.dealName ||
           `${submissionData.company_name || submissionData.client_name || 'Client'} - ${form.title}`;
         const amount = parseFloat(resolvedPayload.amount || submissionData.estimated_budget || '0') || 0;
-        const dealCount = await prisma.deal.count({ where: { tenantId } }).catch(() => 100);
-        const dealNumber = `OPP-${String(dealCount + 1001).padStart(5, '0')}`;
+        const dealNumber = await nextAutoNumber(tenantId, 'deals', 'OPP-');
 
         let targetAccountId = resolvedPayload.accountId || submissionData.accountId;
         if (!targetAccountId) {
@@ -350,7 +347,22 @@ export async function routeFormSubmission(
       createdAt: new Date().toISOString(),
     };
 
-    saveFormSubmissionToStore(tenantId, form.id, submissionRecord);
+    await saveFormSubmissionToStore(tenantId, form.id, submissionRecord);
+
+    // Also dispatch module-level `on_form_submit` workflows for the routed targetModule
+    dispatchModuleWorkflowEvent(
+      tenantId,
+      (targetModule as SupportedModuleKey) || 'leads',
+      'on_form_submit',
+      {
+        ...submissionData,
+        ...resolvedPayload,
+        formId: form.id,
+        formTitle: form.title,
+        submissionId,
+        entityId: createdEntityIds[0]?.id,
+      }
+    );
 
     return {
       submissionId,

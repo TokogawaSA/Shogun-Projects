@@ -17,9 +17,11 @@ import {
   GanttChartSquare,
   Clock,
   Receipt,
+  LayoutTemplate,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useProject } from '../../context/ProjectContext';
+import { useSettings } from '../../context/SettingsContext';
 import { Task, Milestone, TaskStatusColumn, ProjectWorkspaceMeta, TaskPriority } from './types';
 import { projectService } from './services/projectService';
 import { ProjectBoard } from './components/ProjectBoard';
@@ -31,10 +33,20 @@ import { ProjectTimesheetGrid } from './components/ProjectTimesheetGrid';
 import { TaskDetailModal } from './components/TaskDetailModal';
 import { CreateTaskModal } from './components/CreateTaskModal';
 import { ColumnConfigModal } from './components/ColumnConfigModal';
+import { ProjectTemplatesSection } from './components/ProjectTemplatesSection';
 import { ContextualBookingsPanel } from '../scheduler/components/ContextualBookingsPanel';
 import { ContextualBillingPanel } from '../catalog/components/ContextualBillingPanel';
 
-type WorkspaceTab = 'board' | 'list' | 'gantt' | 'timesheets' | 'milestones' | 'overview' | 'bookings' | 'billing';
+type WorkspaceTab =
+  | 'board'
+  | 'list'
+  | 'gantt'
+  | 'timesheets'
+  | 'milestones'
+  | 'templates'
+  | 'overview'
+  | 'bookings'
+  | 'billing';
 
 export const ProjectWorkspace: React.FC = () => {
   const { id: urlProjectId } = useParams<{ id: string }>();
@@ -44,6 +56,7 @@ export const ProjectWorkspace: React.FC = () => {
   const tabParam = searchParams.get('tab') as WorkspaceTab | null;
 
   const { projects, currentProjectId, setCurrentProjectId } = useProject();
+  const { getPicklistValues } = useSettings();
 
   // Active Project ID Resolution
   const activeProjectId = urlProjectId || currentProjectId || projects[0]?.id || 'default-project';
@@ -51,7 +64,7 @@ export const ProjectWorkspace: React.FC = () => {
 
   // Core State
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(() => {
-    if (tabParam && ['board', 'list', 'gantt', 'timesheets', 'milestones', 'overview', 'bookings', 'billing'].includes(tabParam)) {
+    if (tabParam && ['board', 'list', 'gantt', 'timesheets', 'milestones', 'templates', 'overview', 'bookings', 'billing'].includes(tabParam)) {
       return tabParam;
     }
     if (location.pathname.includes('/gantt')) {
@@ -98,7 +111,17 @@ export const ProjectWorkspace: React.FC = () => {
         projectService.getMilestones(activeProjectId),
       ]);
 
-      const loadedCols = projectService.getProjectColumns(activeProjectId);
+      const hasSavedProjectCols = Boolean(localStorage.getItem(`shogun_pm_cols_${activeProjectId}`));
+      const systemStatuses = getPicklistValues('tasks', 'status');
+      const colPalette = ['#6366f1', '#0ea5e9', '#f59e0b', '#f43f5e', '#10b981', '#a855f7'];
+      const loadedCols = hasSavedProjectCols || systemStatuses.length === 0
+        ? projectService.getProjectColumns(activeProjectId)
+        : systemStatuses.map((st, idx) => ({
+          id: st,
+          name: st.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+          color: colPalette[idx % colPalette.length],
+          order: idx,
+        }));
 
       setProject({
         ...projMeta,
@@ -480,6 +503,19 @@ export const ProjectWorkspace: React.FC = () => {
             <Receipt className="w-3.5 h-3.5" />
             <span>Quotes & Invoices</span>
           </button>
+
+          <button
+            onClick={() => handleTabChange('templates')}
+            className={clsx(
+              'flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-medium transition-all duration-150',
+              activeTab === 'templates'
+                ? 'bg-violet-600 text-white shadow-md shadow-violet-600/30 font-semibold ring-1 ring-violet-400/40'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+            )}
+          >
+            <LayoutTemplate className="w-3.5 h-3.5" />
+            <span>Templates</span>
+          </button>
         </div>
       </div>
 
@@ -581,6 +617,16 @@ export const ProjectWorkspace: React.FC = () => {
               accountId={currentProjectMeta?.accountId || undefined}
               dealId={currentProjectMeta?.dealId || undefined}
               title={`${activeTitle} — Quotes & Invoices`}
+            />
+          )}
+
+          {activeTab === 'templates' && (
+            <ProjectTemplatesSection
+              currentProject={project}
+              currentTasks={tasks}
+              currentMilestones={milestones}
+              currentColumns={columns}
+              onProjectCreated={(newId) => handleSwitchProject(newId)}
             />
           )}
         </div>

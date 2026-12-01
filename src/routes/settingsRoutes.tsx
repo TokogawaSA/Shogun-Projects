@@ -77,11 +77,8 @@ export const renderSettingsRoutes = () => (
     <Route path="system/fiscal" element={<CurrencyFiscalView />} />
     <Route path="system/audit" element={<AuditTrailView />} />
     <Route path="system/popia" element={<PopiaGovernanceView />} />
-    <Route path="compliance/popia" element={<PopiaGovernanceView />} />
     <Route path="system/accounting" element={<AccountingIntegrationsView />} />
-    <Route path="integrations/accounting" element={<AccountingIntegrationsView />} />
     <Route path="system/calendars" element={<WorkingCalendarView />} />
-    <Route path="calendars" element={<WorkingCalendarView />} />
     <Route path="system" element={<CompanyBrandingView />} />
     <Route path="system/*" element={<CompanyBrandingView />} />
 

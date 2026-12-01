@@ -11,7 +11,9 @@ export interface RulePredicate {
     | 'greater_than'
     | 'less_than'
     | 'contains'
+    | 'not_contains'
     | 'starts_with'
+    | 'in'
     | 'is_empty'
     | 'is_not_empty';
   value: any;
@@ -81,11 +83,26 @@ export function evaluateCondition(conditionData: ConditionData, context: Record<
         return String(rawFieldValue ?? '')
           .toLowerCase()
           .includes(String(targetVal ?? '').toLowerCase());
+
+      case 'not_contains':
+        return !String(rawFieldValue ?? '')
+          .toLowerCase()
+          .includes(String(targetVal ?? '').toLowerCase());
       
       case 'starts_with':
         return String(rawFieldValue ?? '')
           .toLowerCase()
           .startsWith(String(targetVal ?? '').toLowerCase());
+
+      case 'in': {
+        const candidates = Array.isArray(targetVal)
+          ? targetVal.map((v) => String(v).trim().toLowerCase())
+          : String(targetVal ?? '')
+              .split(',')
+              .map((v) => v.trim().toLowerCase())
+              .filter(Boolean);
+        return candidates.includes(String(rawFieldValue ?? '').trim().toLowerCase());
+      }
       
       case 'is_empty':
         return rawFieldValue === null || rawFieldValue === undefined || String(rawFieldValue).trim() === '';

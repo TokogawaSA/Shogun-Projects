@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   KeyRound,
   Save,
   CheckCircle2,
   Loader2,
   Layers,
+  Plus,
 } from 'lucide-react';
 import { apiClient } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
@@ -14,34 +15,20 @@ import {
   FieldPermissionLevel,
   ModuleCrudPermissions,
 } from '../../../types/settings';
+import { MODULE_LIST } from '../../../config/moduleRegistry';
+import { useSettings } from '../../../context/SettingsContext';
 
 export const ProfileMatrixTable: React.FC = () => {
   const { user } = useAuth();
+  const { getModuleCustomFields, getStandardFields, getModuleMeta, refreshSettings } = useSettings();
   const tenantId = user?.tenantId || 'tenant-default';
 
   const [profiles, setProfiles] = useState<Profile[]>([]);
   const [selectedProfileId, setSelectedProfileId] = useState<string>('admin_profile');
   const [activeTab, setActiveTab] = useState<'module_crud' | 'field_security'>('module_crud');
+  const [selectedFieldModule, setSelectedFieldModule] = useState<SupportedModule>('deals');
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
-
-  const modulesList: { id: SupportedModule; name: string }[] = [
-    { id: 'projects', name: 'Projects Hub' },
-    { id: 'tasks', name: 'Tasks & Sprints' },
-    { id: 'accounts', name: 'Client Accounts' },
-    { id: 'contacts', name: 'Contacts Directory' },
-    { id: 'deals', name: 'Deals & Revenue Pipeline' },
-  ];
-
-  const sampleModuleFields: Record<SupportedModule, string[]> = {
-    deals: ['title', 'value', 'pipelineStage', 'expectedCloseDate', 'winProbability', 'assignedRepId'],
-    accounts: ['name', 'domain', 'industry', 'tier', 'status', 'billingDetails.currency'],
-    contacts: ['firstName', 'lastName', 'email', 'phone', 'lifecycleStage', 'jobTitle'],
-    projects: ['title', 'description', 'organizationId', 'ownerId', 'members'],
-    tasks: ['title', 'description', 'status', 'priority', 'dueDate', 'assigneeId'],
-  };
-
-  const [selectedFieldModule, setSelectedFieldModule] = useState<SupportedModule>('deals');
 
   useEffect(() => {
     let isMounted = true;
@@ -55,10 +42,18 @@ export const ProfileMatrixTable: React.FC = () => {
             setSelectedProfileId(res[0].id);
           }
         } else if (isMounted) {
-          setProfiles([]);
+          const defaultProfile: Profile = {
+            id: 'standard_profile',
+            name: 'Standard Operator Profile',
+            description: 'Default workspace member permissions across all 11 modules.',
+            modulePermissions: {},
+            fieldPermissions: {},
+          };
+          setProfiles([defaultProfile]);
+          setSelectedProfileId(defaultProfile.id);
         }
       } catch {
-        // Continue
+        // Ignore
       }
     };
 
@@ -66,9 +61,37 @@ export const ProfileMatrixTable: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [tenantId, selectedProfileId]);
+  }, [tenantId]);
 
   const currentProfile = profiles.find((p) => p.id === selectedProfileId);
+
+  const moduleFieldsList = useMemo(() => {
+    const std = getStandardFields(selectedFieldModule).map((f) => ({
+      key: f.key,
+      label: f.isHidden ? `${f.label} (Hidden in Layout)` : f.label,
+      isCustom: false,
+    }));
+    const custom = getModuleCustomFields(selectedFieldModule).map((cf) => ({
+      key: `customFields.${cf.fieldId}`,
+      label: `${cf.label} (Custom)`,
+      isCustom: true,
+    }));
+    return [...std, ...custom];
+  }, [selectedFieldModule, getStandardFields, getModuleCustomFields]);
+
+  const handleCreateProfile = () => {
+    const name = prompt('Enter new profile name (e.g. Sales Representative, Project Manager):');
+    if (!name || !name.trim()) return;
+    const newProf: Profile = {
+      id: `prof_${Date.now()}`,
+      name: name.trim(),
+      description: `Custom security profile: ${name.trim()}`,
+      modulePermissions: {},
+      fieldPermissions: {},
+    };
+    setProfiles((prev) => [...prev, newProf]);
+    setSelectedProfileId(newProf.id);
+  };
 
   const handleToggleModulePerm = (
     moduleKey: SupportedModule,
@@ -77,9 +100,9 @@ export const ProfileMatrixTable: React.FC = () => {
     if (!currentProfile) return;
 
     const modulePerms = currentProfile.modulePermissions[moduleKey] || {
-      view: false,
-      create: false,
-      edit: false,
+      view: true,
+      create: true,
+      edit: true,
       delete: false,
     };
 
@@ -105,7 +128,6 @@ export const ProfileMatrixTable: React.FC = () => {
     if (!currentProfile) return;
 
     const moduleFields = currentProfile.fieldPermissions[moduleKey] || {};
-
     const updatedProfile: Profile = {
       ...currentProfile,
       fieldPermissions: {
@@ -127,6 +149,7 @@ export const ProfileMatrixTable: React.FC = () => {
 
     try {
       await apiClient.post('/settings/profiles', currentProfile);
+      await refreshSettings();
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
     } catch (err) {
@@ -138,26 +161,32 @@ export const ProfileMatrixTable: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-sky-400" />
-            Profiles & Permissions Matrix
+            Profiles & Permissions Matrix (All {MODULE_LIST.length} Modules)
           </h2>
           <p className="text-xs text-slate-400">
-            Define granular module-level CRUD rights and field-level security policies per role profile.
+            Enforce live module CRUD rights and field-level security (Read/Write, Read-Only, Hidden) across standard and custom fields.
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {saveSuccess && (
             <span className="text-xs text-emerald-400 flex items-center gap-1 font-semibold">
-              <CheckCircle2 className="w-4 h-4" /> Saved!
+              <CheckCircle2 className="w-4 h-4" /> Matrix Applied!
             </span>
           )}
           <button
+            type="button"
+            onClick={handleCreateProfile}
+            className="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sky-300 text-xs font-bold flex items-center gap-1"
+          >
+            <Plus className="w-3.5 h-3.5" /> New Profile
+          </button>
+          <button
             onClick={handleSaveProfile}
-            disabled={saving}
+            disabled={saving || !currentProfile}
             className="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold transition-all shadow-lg shadow-sky-600/20 flex items-center gap-2"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
@@ -183,7 +212,6 @@ export const ProfileMatrixTable: React.FC = () => {
           </select>
         </div>
 
-        {/* Tab Toggle */}
         <div className="flex items-center bg-slate-950 p-1 rounded-xl border border-slate-800 gap-1">
           <button
             onClick={() => setActiveTab('module_crud')}
@@ -206,13 +234,13 @@ export const ProfileMatrixTable: React.FC = () => {
         </div>
       </div>
 
-      {/* Tab 1: Module CRUD Rights Matrix */}
       {activeTab === 'module_crud' && (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden backdrop-blur-md">
           <table className="w-full text-left text-xs text-slate-300">
             <thead className="bg-slate-800/80 text-slate-400 uppercase font-mono text-[10px] border-b border-slate-800">
               <tr>
                 <th className="px-5 py-3.5">Module Name</th>
+                <th className="px-5 py-3.5">Category</th>
                 <th className="px-5 py-3.5 text-center">View (Read)</th>
                 <th className="px-5 py-3.5 text-center">Create (Insert)</th>
                 <th className="px-5 py-3.5 text-center">Edit (Update)</th>
@@ -220,7 +248,7 @@ export const ProfileMatrixTable: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
-              {modulesList.map((m) => {
+              {MODULE_LIST.map((m) => {
                 const perms = currentProfile?.modulePermissions?.[m.id] || {
                   view: true,
                   create: true,
@@ -229,44 +257,23 @@ export const ProfileMatrixTable: React.FC = () => {
                 };
                 return (
                   <tr key={m.id} className="hover:bg-slate-800/40 transition-colors">
-                    <td className="px-5 py-4 font-semibold text-white">
+                    <td className="px-5 py-3.5 font-semibold text-white">
                       <div className="flex items-center gap-2">
                         <Layers className="w-4 h-4 text-sky-400" />
-                        <span>{m.name}</span>
+                        <span>{getModuleMeta(m.id).label}</span>
                       </div>
                     </td>
-                    <td className="px-5 py-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={perms.view}
-                        onChange={() => handleToggleModulePerm(m.id, 'view')}
-                        className="w-4 h-4 rounded bg-slate-800 border-slate-700 text-sky-500 focus:ring-sky-500 cursor-pointer"
-                      />
-                    </td>
-                    <td className="px-5 py-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={perms.create}
-                        onChange={() => handleToggleModulePerm(m.id, 'create')}
-                        className="w-4 h-4 rounded bg-slate-800 border-slate-700 text-sky-500 focus:ring-sky-500 cursor-pointer"
-                      />
-                    </td>
-                    <td className="px-5 py-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={perms.edit}
-                        onChange={() => handleToggleModulePerm(m.id, 'edit')}
-                        className="w-4 h-4 rounded bg-slate-800 border-slate-700 text-sky-500 focus:ring-sky-500 cursor-pointer"
-                      />
-                    </td>
-                    <td className="px-5 py-4 text-center">
-                      <input
-                        type="checkbox"
-                        checked={perms.delete}
-                        onChange={() => handleToggleModulePerm(m.id, 'delete')}
-                        className="w-4 h-4 rounded bg-slate-800 border-slate-700 text-sky-500 focus:ring-sky-500 cursor-pointer"
-                      />
-                    </td>
+                    <td className="px-5 py-3.5 font-mono text-[11px] text-slate-400">{m.category}</td>
+                    {(['view', 'create', 'edit', 'delete'] as const).map((permKey) => (
+                      <td key={permKey} className="px-5 py-3.5 text-center">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(perms[permKey])}
+                          onChange={() => handleToggleModulePerm(m.id, permKey)}
+                          className="w-4 h-4 rounded bg-slate-800 border-slate-700 text-sky-500 focus:ring-sky-500 cursor-pointer"
+                        />
+                      </td>
+                    ))}
                   </tr>
                 );
               })}
@@ -275,19 +282,18 @@ export const ProfileMatrixTable: React.FC = () => {
         </div>
       )}
 
-      {/* Tab 2: Field-Level Security Matrix */}
       {activeTab === 'field_security' && (
         <div className="space-y-4">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-slate-400">Target Field Module:</span>
+            <span className="text-xs font-semibold text-slate-400">Target Module:</span>
             <select
               value={selectedFieldModule}
               onChange={(e) => setSelectedFieldModule(e.target.value as SupportedModule)}
-              className="px-3 py-1 text-xs bg-slate-800 border border-slate-700 rounded-lg text-white font-sans"
+              className="px-3 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white font-sans font-semibold"
             >
-              {modulesList.map((m) => (
+              {MODULE_LIST.map((m) => (
                 <option key={m.id} value={m.id}>
-                  {m.name}
+                  {m.label}
                 </option>
               ))}
             </select>
@@ -297,47 +303,34 @@ export const ProfileMatrixTable: React.FC = () => {
             <table className="w-full text-left text-xs text-slate-300">
               <thead className="bg-slate-800/80 text-slate-400 uppercase font-mono text-[10px] border-b border-slate-800">
                 <tr>
-                  <th className="px-5 py-3.5">Field Key</th>
+                  <th className="px-5 py-3.5">Field Label & Key</th>
                   <th className="px-5 py-3.5 text-center">Read / Write</th>
                   <th className="px-5 py-3.5 text-center">Read Only</th>
                   <th className="px-5 py-3.5 text-center">Hidden (No Access)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {(sampleModuleFields[selectedFieldModule] || []).map((fieldName) => {
+                {moduleFieldsList.map((field) => {
                   const currentLevel: FieldPermissionLevel =
-                    currentProfile?.fieldPermissions?.[selectedFieldModule]?.[fieldName] || 'read_write';
+                    currentProfile?.fieldPermissions?.[selectedFieldModule]?.[field.key] || 'read_write';
 
                   return (
-                    <tr key={fieldName} className="hover:bg-slate-800/40 transition-colors">
-                      <td className="px-5 py-3.5 font-mono text-white text-xs">{fieldName}</td>
-                      <td className="px-5 py-3.5 text-center">
-                        <input
-                          type="radio"
-                          name={`field_${fieldName}`}
-                          checked={currentLevel === 'read_write'}
-                          onChange={() => handleSetFieldPerm(selectedFieldModule, fieldName, 'read_write')}
-                          className="w-4 h-4 text-sky-500 bg-slate-800 border-slate-700 cursor-pointer"
-                        />
+                    <tr key={field.key} className="hover:bg-slate-800/40 transition-colors">
+                      <td className="px-5 py-3.5">
+                        <div className="font-semibold text-white text-xs">{field.label}</div>
+                        <div className="font-mono text-[10px] text-slate-400">{field.key}</div>
                       </td>
-                      <td className="px-5 py-3.5 text-center">
-                        <input
-                          type="radio"
-                          name={`field_${fieldName}`}
-                          checked={currentLevel === 'read_only'}
-                          onChange={() => handleSetFieldPerm(selectedFieldModule, fieldName, 'read_only')}
-                          className="w-4 h-4 text-amber-500 bg-slate-800 border-slate-700 cursor-pointer"
-                        />
-                      </td>
-                      <td className="px-5 py-3.5 text-center">
-                        <input
-                          type="radio"
-                          name={`field_${fieldName}`}
-                          checked={currentLevel === 'hidden'}
-                          onChange={() => handleSetFieldPerm(selectedFieldModule, fieldName, 'hidden')}
-                          className="w-4 h-4 text-rose-500 bg-slate-800 border-slate-700 cursor-pointer"
-                        />
-                      </td>
+                      {(['read_write', 'read_only', 'hidden'] as const).map((lvl) => (
+                        <td key={lvl} className="px-5 py-3.5 text-center">
+                          <input
+                            type="radio"
+                            name={`field_${selectedFieldModule}_${field.key}`}
+                            checked={currentLevel === lvl}
+                            onChange={() => handleSetFieldPerm(selectedFieldModule, field.key, lvl)}
+                            className="w-4 h-4 text-sky-500 bg-slate-800 border-slate-700 cursor-pointer"
+                          />
+                        </td>
+                      ))}
                     </tr>
                   );
                 })}

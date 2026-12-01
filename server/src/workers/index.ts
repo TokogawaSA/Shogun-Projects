@@ -6,6 +6,10 @@ import { createSocialAnalysisWorker } from './socialWorker.js';
 import { createPopiaRetentionWorker } from './popiaWorker.js';
 import { createBbbeeExpiryWorker } from './bbbeeExpiryWorker.js';
 import { createAccountingSyncWorker } from './accountingSyncWorker.js';
+import {
+  createEcommerceSyncWorker,
+  createEcommerceReconcileWorker,
+} from './ecommerceSyncWorker.js';
 import { disconnectRedis } from '../config/redis.js';
 
 export interface RunningWorkers {
@@ -16,6 +20,8 @@ export interface RunningWorkers {
   popiaRetentionWorker: Worker;
   bbbeeExpiryWorker: Worker;
   accountingSyncWorker: Worker;
+  ecommerceSyncWorker: Worker;
+  ecommerceReconcileWorker: Worker;
 }
 
 let activeWorkers: RunningWorkers | null = null;
@@ -37,6 +43,8 @@ export function startWorkers(): RunningWorkers {
   const popiaRetentionWorker = createPopiaRetentionWorker();
   const bbbeeExpiryWorker = createBbbeeExpiryWorker();
   const accountingSyncWorker = createAccountingSyncWorker();
+  const ecommerceSyncWorker = createEcommerceSyncWorker();
+  const ecommerceReconcileWorker = createEcommerceReconcileWorker();
 
   activeWorkers = {
     workflowWorker,
@@ -46,6 +54,8 @@ export function startWorkers(): RunningWorkers {
     popiaRetentionWorker,
     bbbeeExpiryWorker,
     accountingSyncWorker,
+    ecommerceSyncWorker,
+    ecommerceReconcileWorker,
   };
 
   console.log('✅ [BullMQ Workers] All queue workers active and listening for jobs.');
@@ -69,6 +79,8 @@ export async function stopWorkers(): Promise<void> {
     activeWorkers.popiaRetentionWorker.close(),
     activeWorkers.bbbeeExpiryWorker.close(),
     activeWorkers.accountingSyncWorker.close(),
+    activeWorkers.ecommerceSyncWorker.close(),
+    activeWorkers.ecommerceReconcileWorker.close(),
   ]);
 
   await disconnectRedis();

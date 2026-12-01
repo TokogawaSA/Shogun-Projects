@@ -3,6 +3,12 @@ import { prisma } from '../config/db.js';
 import { updateTaskWithEvents } from '../services/taskService.js';
 import { cascadeProjectGanttTasks } from '../services/schedulingEngine.js';
 import { getTenantCurrency } from '../utils/tenantConfig.js';
+import {
+  nextAutoNumber,
+  saveEntityCustomFields,
+  hydrateEntitiesCustomFields,
+} from '../services/customizationService.js';
+import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 
 // ============================================================================
 // 1. PROJECTS CRUD
@@ -22,7 +28,8 @@ export async function getProjects(req: Request, res: Response): Promise<void> {
         _count: { select: { tasks: true, milestones: true, deliverables: true } },
       },
     });
-    res.json(projects);
+    const hydrated = await hydrateEntitiesCustomFields(tenantId, 'projects', projects);
+    res.json(hydrated);
   } catch (err: any) {
     res.status(500).json({
       error: 'Failed to fetch projects.',
@@ -65,7 +72,8 @@ export async function getProjectById(req: Request, res: Response): Promise<void>
       return;
     }
 
-    res.json(project);
+    const [hydrated] = await hydrateEntitiesCustomFields(tenantId, 'projects', [project]);
+    res.json(hydrated);
   } catch (err: any) {
     res.status(500).json({
       error: 'Failed to fetch project.',
@@ -80,10 +88,13 @@ export async function createProject(req: Request, res: Response): Promise<void> 
     const userId = req.user!.userId;
     const data = req.body;
 
+    const code = data.code || (await nextAutoNumber(tenantId, 'projects', 'PRJ-'));
+
     const project = await prisma.$transaction(async (tx) => {
       const newProj = await tx.project.create({
         data: {
           tenantId,
+          code,
           title: data.title,
           description: data.description,
           organizationId: data.organizationId,
@@ -112,7 +123,18 @@ export async function createProject(req: Request, res: Response): Promise<void> 
       return newProj;
     });
 
-    res.status(201).json(project);
+    if (data.customFields && typeof data.customFields === 'object') {
+      await saveEntityCustomFields(tenantId, 'projects', project.id, data.customFields, userId);
+    }
+
+    dispatchModuleWorkflowEvent(tenantId, 'projects', 'on_create', {
+      ...project,
+      customFields: data.customFields || {},
+      entityId: project.id,
+      userId,
+    });
+
+    res.status(201).json({ ...project, customFields: data.customFields || {} });
   } catch (err: any) {
     res.status(500).json({
       error: 'Failed to create project.',
@@ -148,7 +170,18 @@ export async function updateProject(req: Request, res: Response): Promise<void> 
       },
     });
 
-    res.json(updated);
+    if (data.customFields && typeof data.customFields === 'object') {
+      await saveEntityCustomFields(tenantId, 'projects', updated.id, data.customFields, req.user?.userId);
+    }
+    const [hydrated] = await hydrateEntitiesCustomFields(tenantId, 'projects', [updated]);
+
+    dispatchModuleWorkflowEvent(tenantId, 'projects', 'on_update', {
+      ...hydrated,
+      entityId: updated.id,
+      userId: req.user?.userId,
+    });
+
+    res.json(hydrated);
   } catch (err: any) {
     res.status(500).json({
       error: 'Failed to update project.',
@@ -317,19 +350,19 @@ export async function getTasks(req: Request, res: Response): Promise<void> {
       // Map checklistSubtasks to subtasks for frontend uniformity
       subtasks: t.checklistSubtasks.length > 0
         ? t.checklistSubtasks.map((st) => ({
-            id: st.id,
-            taskId: st.taskId,
-            title: st.title,
-            description: st.description || '',
-            completed: st.completed,
-            assigneeId: st.assigneeId,
-            dueDate: st.dueDate ? st.dueDate.toISOString() : undefined,
-            priority: st.priority || 'medium',
-            attachments: st.attachments || [],
-            customFields: st.customFields || {},
-            createdAt: st.createdAt.toISOString(),
-            updatedAt: st.updatedAt.toISOString(),
-          }))
+          id: st.id,
+          taskId: st.taskId,
+          title: st.title,
+          description: st.description || '',
+          completed: st.completed,
+          assigneeId: st.assigneeId,
+          dueDate: st.dueDate ? st.dueDate.toISOString() : undefined,
+          priority: st.priority || 'medium',
+          attachments: st.attachments || [],
+          customFields: st.customFields || {},
+          createdAt: st.createdAt.toISOString(),
+          updatedAt: st.updatedAt.toISOString(),
+        }))
         : [],
     }));
 
@@ -370,19 +403,19 @@ export async function getTaskById(req: Request, res: Response): Promise<void> {
       ...task,
       subtasks: task.checklistSubtasks.length > 0
         ? task.checklistSubtasks.map((st) => ({
-            id: st.id,
-            taskId: st.taskId,
-            title: st.title,
-            description: st.description || '',
-            completed: st.completed,
-            assigneeId: st.assigneeId,
-            dueDate: st.dueDate ? st.dueDate.toISOString() : undefined,
-            priority: st.priority || 'medium',
-            attachments: st.attachments || [],
-            customFields: st.customFields || {},
-            createdAt: st.createdAt.toISOString(),
-            updatedAt: st.updatedAt.toISOString(),
-          }))
+          id: st.id,
+          taskId: st.taskId,
+          title: st.title,
+          description: st.description || '',
+          completed: st.completed,
+          assigneeId: st.assigneeId,
+          dueDate: st.dueDate ? st.dueDate.toISOString() : undefined,
+          priority: st.priority || 'medium',
+          attachments: st.attachments || [],
+          customFields: st.customFields || {},
+          createdAt: st.createdAt.toISOString(),
+          updatedAt: st.updatedAt.toISOString(),
+        }))
         : [],
     };
 
@@ -496,6 +529,12 @@ export async function createTask(req: Request, res: Response): Promise<void> {
     const fetched = await prisma.task.findUnique({
       where: { id: task.id },
       include: { checklistSubtasks: true },
+    });
+
+    dispatchModuleWorkflowEvent(tenantId, 'tasks', 'on_create', {
+      ...(fetched || task),
+      entityId: task.id,
+      userId,
     });
 
     res.status(201).json({

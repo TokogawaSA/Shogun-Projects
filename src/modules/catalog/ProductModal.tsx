@@ -4,20 +4,22 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import { 
-  X, 
-  Package, 
-  Wrench, 
-  DollarSign, 
-  Percent, 
-  Layers, 
-  AlertTriangle, 
-  CheckCircle2, 
+import {
+  X,
+  Package,
+  Wrench,
+  DollarSign,
+  Percent,
+  Layers,
+  AlertTriangle,
+  CheckCircle2,
   Clock,
   Barcode
 } from 'lucide-react';
 import { ProductOrService, ProductOrServiceType, BillingFrequency } from '../../types';
 import { useCurrency } from '../../context/CurrencyContext';
+import { useSettings } from '../../context/SettingsContext';
+import { ModuleCustomFieldsSection } from '../../components/common/ModuleCustomFieldsSection';
 
 interface ProductModalProps {
   isOpen: boolean;
@@ -33,6 +35,20 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   editingItem,
 }) => {
   const { currencySymbol, formatCurrency } = useCurrency();
+  const { getNextFormattedId, getPicklistValues, getStandardField } = useSettings();
+  const categoryOptions = getPicklistValues('catalog', 'category');
+  const billingFreqOptions = getPicklistValues('catalog', 'billingFrequency');
+
+  const skuField = getStandardField('catalog', 'sku');
+  const nameField = getStandardField('catalog', 'name');
+  const categoryField = getStandardField('catalog', 'category');
+  const unitPriceField = getStandardField('catalog', 'unitPrice');
+  const costPriceField = getStandardField('catalog', 'costPrice');
+  const taxRateField = getStandardField('catalog', 'taxRatePercent');
+  const inventoryQtyField = getStandardField('catalog', 'inventoryQty');
+  const reorderLevelField = getStandardField('catalog', 'reorderLevel');
+  const billingFreqField = getStandardField('catalog', 'billingFrequency');
+  const isActiveField = getStandardField('catalog', 'isActive');
   const [type, setType] = useState<ProductOrServiceType>('product');
   const [sku, setSku] = useState<string>('');
   const [name, setName] = useState<string>('');
@@ -45,6 +61,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
   const [reorderLevel, setReorderLevel] = useState<number>(5);
   const [billingFrequency, setBillingFrequency] = useState<BillingFrequency>('one_time');
   const [isActive, setIsActive] = useState<boolean>(true);
+  const [customFields, setCustomFields] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -62,12 +79,13 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setReorderLevel(editingItem.reorderLevel ?? 5);
       setBillingFrequency(editingItem.billingFrequency || 'one_time');
       setIsActive(editingItem.isActive !== false);
+      setCustomFields((editingItem as any).customFields || {});
     } else {
       setType('product');
-      setSku(`SKU-${Date.now().toString(36).toUpperCase()}`);
+      setSku(getNextFormattedId('catalog'));
       setName('');
       setDescription('');
-      setCategory('General');
+      setCategory(categoryOptions[0] || 'Advisory');
       setUnitPrice(0);
       setCostPrice(0);
       setTaxRatePercent(0);
@@ -75,6 +93,7 @@ export const ProductModal: React.FC<ProductModalProps> = ({
       setReorderLevel(5);
       setBillingFrequency('one_time');
       setIsActive(true);
+      setCustomFields({});
     }
     setErrorMsg(null);
   }, [editingItem, isOpen]);
@@ -113,7 +132,8 @@ export const ProductModal: React.FC<ProductModalProps> = ({
         reorderLevel: type === 'product' ? Number(reorderLevel) : undefined,
         billingFrequency: type === 'service' ? billingFrequency : 'one_time',
         isActive,
-      });
+        customFields,
+      } as any);
       onClose();
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save catalog item.');
@@ -194,36 +214,40 @@ export const ProductModal: React.FC<ProductModalProps> = ({
 
           {/* General Information */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {type === 'product' && (
+            {type === 'product' && !skuField?.isHidden && (
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center gap-1.5">
+                <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center gap-1.5" title={skuField?.tooltip}>
                   <Barcode className="w-3.5 h-3.5 text-slate-400" />
-                  SKU Identifier <span className="text-rose-400">*</span>
+                  {skuField?.label || 'SKU Identifier'} {(skuField?.isRequired ?? true) && <span className="text-rose-400">*</span>}
                 </label>
                 <input
                   type="text"
                   value={sku}
                   onChange={(e) => setSku(e.target.value)}
-                  placeholder="e.g. HW-SRV-BLADE-X1"
-                  required
+                  placeholder={skuField?.placeholder || 'e.g. HW-SRV-BLADE-X1'}
+                  required={skuField?.isRequired ?? true}
+                  readOnly={skuField?.isReadOnly}
                   className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-transparent font-mono"
                 />
               </div>
             )}
 
-            <div className={type === 'product' ? '' : 'md:col-span-2'}>
-              <label className="block text-xs font-medium text-slate-300 mb-1">
-                {type === 'product' ? 'Product Name' : 'Service / Deliverable Title'} <span className="text-rose-400">*</span>
-              </label>
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={type === 'product' ? 'e.g. Enterprise Blade Server' : 'e.g. Cloud Architecture Advisory'}
-                required
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              />
-            </div>
+            {!nameField?.isHidden && (
+              <div className={type === 'product' && !skuField?.isHidden ? '' : 'md:col-span-2'}>
+                <label className="block text-xs font-medium text-slate-300 mb-1" title={nameField?.tooltip}>
+                  {nameField?.isCustomized ? nameField.label : (type === 'product' ? 'Product Name' : 'Service / Deliverable Title')} {(nameField?.isRequired ?? true) && <span className="text-rose-400">*</span>}
+                </label>
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder={nameField?.placeholder || (type === 'product' ? 'e.g. Enterprise Blade Server' : 'e.g. Cloud Architecture Advisory')}
+                  required={nameField?.isRequired ?? true}
+                  readOnly={nameField?.isReadOnly}
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                />
+              </div>
+            )}
           </div>
 
           {/* Description & Category */}
@@ -242,33 +266,48 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center gap-1.5">
-                <Layers className="w-3.5 h-3.5 text-slate-400" />
-                Category
-              </label>
-              <input
-                type="text"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                placeholder="e.g. Infrastructure, Consulting"
-                className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
-              />
+              {!categoryField?.isHidden && (
+                <>
+                  <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center gap-1.5" title={categoryField?.tooltip}>
+                    <Layers className="w-3.5 h-3.5 text-slate-400" />
+                    {categoryField?.label || 'Category'} {categoryField?.isRequired && <span className="text-rose-400">*</span>}
+                  </label>
+                  <datalist id="catalog-category-options">
+                    {categoryOptions.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                  <input
+                    type="text"
+                    list="catalog-category-options"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    required={categoryField?.isRequired}
+                    readOnly={categoryField?.isReadOnly}
+                    placeholder={categoryField?.placeholder || 'e.g. Infrastructure, Consulting'}
+                    className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 text-xs focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+                  />
+                </>
+              )}
 
-              {type === 'service' && (
+              {type === 'service' && !billingFreqField?.isHidden && (
                 <div className="mt-3">
-                  <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center gap-1.5">
+                  <label className="block text-xs font-medium text-slate-300 mb-1 flex items-center gap-1.5" title={billingFreqField?.tooltip}>
                     <Clock className="w-3.5 h-3.5 text-slate-400" />
-                    Billing Frequency
+                    {billingFreqField?.label || 'Billing Frequency'} {billingFreqField?.isRequired && <span className="text-rose-400">*</span>}
                   </label>
                   <select
                     value={billingFrequency}
                     onChange={(e) => setBillingFrequency(e.target.value as BillingFrequency)}
+                    disabled={billingFreqField?.isReadOnly}
+                    required={billingFreqField?.isRequired}
                     className="w-full px-3 py-2 rounded-xl bg-slate-800/90 border border-slate-700 text-slate-100 text-xs focus:ring-2 focus:ring-emerald-500 focus:border-transparent"
                   >
-                    <option value="one_time">One-Time / Fixed</option>
-                    <option value="monthly">Monthly Subscription</option>
-                    <option value="quarterly">Quarterly Retainer</option>
-                    <option value="annual">Annual Contract</option>
+                    {(billingFreqOptions.length > 0 ? billingFreqOptions : ['one_time', 'monthly', 'quarterly', 'annual']).map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                      </option>
+                    ))}
                   </select>
                 </div>
               )}
@@ -291,54 +330,66 @@ export const ProductModal: React.FC<ProductModalProps> = ({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-[11px] font-medium text-slate-300 mb-1">
-                  Unit Sell Price ({currencySymbol}) <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={unitPrice}
-                  onChange={(e) => setUnitPrice(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
+              {!unitPriceField?.isHidden && (
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-300 mb-1" title={unitPriceField?.tooltip}>
+                    {unitPriceField?.label || 'Unit Sell Price'} ({currencySymbol}) {(unitPriceField?.isRequired ?? true) && <span className="text-rose-400">*</span>}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={unitPrice}
+                    onChange={(e) => setUnitPrice(parseFloat(e.target.value) || 0)}
+                    required={unitPriceField?.isRequired ?? true}
+                    readOnly={unitPriceField?.isReadOnly}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              )}
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-300 mb-1">
-                  Cost / Supply Price ({currencySymbol})
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={costPrice}
-                  onChange={(e) => setCostPrice(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
+              {!costPriceField?.isHidden && (
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-300 mb-1" title={costPriceField?.tooltip}>
+                    {costPriceField?.label || 'Cost / Supply Price'} ({currencySymbol}) {costPriceField?.isRequired && <span className="text-rose-400">*</span>}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={costPrice}
+                    onChange={(e) => setCostPrice(parseFloat(e.target.value) || 0)}
+                    required={costPriceField?.isRequired}
+                    readOnly={costPriceField?.isReadOnly}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              )}
 
-              <div>
-                <label className="block text-[11px] font-medium text-slate-300 mb-1 flex items-center gap-1">
-                  <Percent className="w-3 h-3 text-slate-400" />
-                  Tax Rate (%)
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.1"
-                  value={taxRatePercent}
-                  onChange={(e) => setTaxRatePercent(parseFloat(e.target.value) || 0)}
-                  className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
+              {!taxRateField?.isHidden && (
+                <div>
+                  <label className="block text-[11px] font-medium text-slate-300 mb-1 flex items-center gap-1" title={taxRateField?.tooltip}>
+                    <Percent className="w-3 h-3 text-slate-400" />
+                    {taxRateField?.label || 'Tax Rate (%)'} {taxRateField?.isRequired && <span className="text-rose-400">*</span>}
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.1"
+                    value={taxRatePercent}
+                    onChange={(e) => setTaxRatePercent(parseFloat(e.target.value) || 0)}
+                    required={taxRateField?.isRequired}
+                    readOnly={taxRateField?.isReadOnly}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-emerald-500"
+                  />
+                </div>
+              )}
             </div>
           </div>
 
           {/* Physical Inventory Thresholds (for Products only) */}
-          {type === 'product' && (
+          {type === 'product' && (!inventoryQtyField?.isHidden || !reorderLevelField?.isHidden) && (
             <div className="p-4 rounded-xl bg-indigo-950/20 border border-indigo-900/40 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-indigo-300 uppercase tracking-wider font-mono flex items-center gap-1.5">
@@ -353,51 +404,68 @@ export const ProductModal: React.FC<ProductModalProps> = ({
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-300 mb-1">
-                    Current Inventory Qty (Units)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={inventoryQty}
-                    onChange={(e) => setInventoryQty(parseInt(e.target.value, 10) || 0)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
+                {!inventoryQtyField?.isHidden && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1" title={inventoryQtyField?.tooltip}>
+                      {inventoryQtyField?.label || 'Current Inventory Qty (Units)'}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={inventoryQty}
+                      onChange={(e) => setInventoryQty(parseInt(e.target.value, 10) || 0)}
+                      readOnly={inventoryQtyField?.isReadOnly}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                )}
 
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-300 mb-1">
-                    Reorder Warning Level (Min Qty)
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={reorderLevel}
-                    onChange={(e) => setReorderLevel(parseInt(e.target.value, 10) || 0)}
-                    className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
+                {!reorderLevelField?.isHidden && (
+                  <div>
+                    <label className="block text-[11px] font-medium text-slate-300 mb-1" title={reorderLevelField?.tooltip}>
+                      {reorderLevelField?.label || 'Reorder Warning Level (Min Qty)'}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={reorderLevel}
+                      onChange={(e) => setReorderLevel(parseInt(e.target.value, 10) || 0)}
+                      readOnly={reorderLevelField?.isReadOnly}
+                      className="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-slate-100 text-xs font-mono focus:ring-2 focus:ring-indigo-500"
+                    />
+                  </div>
+                )}
               </div>
             </div>
           )}
 
+          {/* Dynamic Custom Fields from Settings */}
+          <ModuleCustomFieldsSection
+            module="catalog"
+            values={customFields}
+            onChange={setCustomFields}
+            compact
+          />
+
           {/* Active Status Switch */}
-          <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/60">
-            <div>
-              <div className="text-xs font-semibold text-slate-200">Catalog Availability Status</div>
-              <div className="text-[11px] text-slate-400">When enabled, this item is available for quotes, deals, and project deliverable assignments.</div>
+          {!isActiveField?.isHidden && (
+            <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-800/40 border border-slate-700/60">
+              <div>
+                <div className="text-xs font-semibold text-slate-200">{isActiveField?.label || 'Catalog Availability Status'}</div>
+                <div className="text-[11px] text-slate-400">When enabled, this item is available for quotes, deals, and project deliverable assignments.</div>
+              </div>
+              <label className="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isActive}
+                  disabled={isActiveField?.isReadOnly}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+              </label>
             </div>
-            <label className="relative inline-flex items-center cursor-pointer">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="sr-only peer"
-              />
-              <div className="w-11 h-6 bg-slate-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
-            </label>
-          </div>
+          )}
         </form>
 
         {/* Modal Footer */}

@@ -1,36 +1,41 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Plus, 
-  Users, 
-  ArrowRight, 
-  Search, 
-  X, 
-  FolderOpen, 
-  Loader2, 
+import {
+  Plus,
+  Users,
+  ArrowRight,
+  Search,
+  X,
+  FolderOpen,
+  Loader2,
   AlertCircle,
   LayoutGrid,
   List,
   FolderKanban,
   Building2,
   Clock,
-  Sparkles
+  Sparkles,
+  LayoutTemplate,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { apiClient } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useProject } from '../context/ProjectContext';
+import { useSettings } from '../context/SettingsContext';
+import { ModuleCustomFieldsSection } from '../components/common/ModuleCustomFieldsSection';
+import { ProjectTemplatesSection } from '../modules/projects';
 import { Project } from '../types';
 
 export const ProjectsPage: React.FC = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { currentProjectId, setCurrentProjectId, projects: contextProjects, setProjects: setContextProjects } = useProject();
+  const { getNextFormattedId, canPerformModuleAction } = useSettings();
 
   const [apiProjects, setApiProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedFilter, setSelectedFilter] = useState<'all' | 'mine'>('all');
+  const [selectedFilter, setSelectedFilter] = useState<'all' | 'mine' | 'templates'>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
 
@@ -39,6 +44,7 @@ export const ProjectsPage: React.FC = () => {
   const [newDescription, setNewDescription] = useState('');
   const newOrgId = 'org-shogunate-root';
   const [newMembersInput, setNewMembersInput] = useState('');
+  const [newCustomFields, setNewCustomFields] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -85,7 +91,7 @@ export const ProjectsPage: React.FC = () => {
   // Filter projects by search query and active tab
   const filteredProjects = useMemo(() => {
     return allProjects.filter((p) => {
-      const matchesSearch = 
+      const matchesSearch =
         p.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         p.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
         p.id.toLowerCase().includes(searchQuery.toLowerCase());
@@ -113,7 +119,7 @@ export const ProjectsPage: React.FC = () => {
     setErrorMsg(null);
 
     const userUid = user?.uid || 'usr-admin-master';
-    
+
     // Parse additional members
     const parsedAdditional = newMembersInput
       .split(',')
@@ -128,6 +134,7 @@ export const ProjectsPage: React.FC = () => {
       organizationId: newOrgId.trim() || 'org-shogunate-root',
       ownerId: userUid,
       members: membersList,
+      customFields: newCustomFields,
     };
 
     try {
@@ -200,13 +207,15 @@ export const ProjectsPage: React.FC = () => {
             </div>
           </div>
 
-          <button
-            onClick={() => setIsCreateModalOpen(true)}
-            className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 transition-all self-start lg:self-auto"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Project</span>
-          </button>
+          {canPerformModuleAction('projects', 'create') && (
+            <button
+              onClick={() => setIsCreateModalOpen(true)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 transition-all self-start lg:self-auto"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Project ({getNextFormattedId('projects')})</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -243,6 +252,19 @@ export const ProjectsPage: React.FC = () => {
           >
             <Users className="w-3.5 h-3.5 text-slate-400" />
             <span>My Projects</span>
+          </button>
+
+          <button
+            onClick={() => setSelectedFilter('templates')}
+            className={clsx(
+              "flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all duration-150 whitespace-nowrap",
+              selectedFilter === 'templates'
+                ? "bg-violet-600 text-white shadow-md shadow-violet-600/30 font-semibold ring-1 ring-violet-400/40"
+                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
+            )}
+          >
+            <LayoutTemplate className="w-3.5 h-3.5" />
+            <span>Templates</span>
           </button>
         </div>
 
@@ -293,7 +315,14 @@ export const ProjectsPage: React.FC = () => {
       </div>
 
       {/* 3. Main Projects Content */}
-      {loading ? (
+      {selectedFilter === 'templates' ? (
+        <ProjectTemplatesSection
+          onProjectCreated={(newId) => {
+            fetchProjects();
+            handleSelectAndNavigate(newId);
+          }}
+        />
+      ) : loading ? (
         <div className="flex flex-col items-center justify-center py-20 space-y-3 bg-slate-900/40 rounded-2xl border border-slate-800/80 backdrop-blur-xl">
           <Loader2 className="w-7 h-7 animate-spin text-indigo-400" />
           <p className="text-xs text-slate-400 font-medium">Loading workspace directory...</p>
@@ -308,8 +337,8 @@ export const ProjectsPage: React.FC = () => {
               {searchQuery ? 'No matching projects found' : 'No projects available'}
             </h3>
             <p className="text-xs text-slate-400">
-              {searchQuery 
-                ? `No projects matched "${searchQuery}". Clear your search to see all projects.` 
+              {searchQuery
+                ? `No projects matched "${searchQuery}". Clear your search to see all projects.`
                 : 'Create your first project to start managing tasks, milestones, and teams.'}
             </p>
           </div>
@@ -385,10 +414,10 @@ export const ProjectsPage: React.FC = () => {
                     <div className="flex items-center gap-1.5 text-[11px]">
                       <Clock className="w-3.5 h-3.5 text-slate-500" />
                       <span>
-                        {new Date(proj.createdAt).toLocaleDateString(undefined, { 
-                          month: 'short', 
-                          day: 'numeric', 
-                          year: 'numeric' 
+                        {new Date(proj.createdAt).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                          year: 'numeric'
                         })}
                       </span>
                     </div>
@@ -479,7 +508,7 @@ export const ProjectsPage: React.FC = () => {
       {/* 4. Create Project Modal */}
       {isCreateModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-in fade-in duration-150">
-          <div 
+          <div
             className="w-full max-w-lg bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden animate-in zoom-in-95 duration-150"
             onClick={(e) => e.stopPropagation()}
           >
@@ -547,6 +576,13 @@ export const ProjectsPage: React.FC = () => {
                   className="w-full px-3.5 py-2 bg-slate-950/80 border border-slate-800 rounded-xl text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                 />
               </div>
+
+              <ModuleCustomFieldsSection
+                module="projects"
+                values={newCustomFields}
+                onChange={setNewCustomFields}
+                compact
+              />
 
               <div className="flex items-center justify-end gap-3 pt-3 border-t border-slate-800">
                 <button

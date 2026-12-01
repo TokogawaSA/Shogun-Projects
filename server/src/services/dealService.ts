@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { enqueueWorkflowEvent } from '../queues/index.js';
+import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 
 export interface UpdateDealInput {
   dealName?: string;
@@ -63,23 +64,46 @@ export async function updateDealWithEvents(
       data: updateData,
     });
 
-    // 3. If stage changed, enqueue domain event to BullMQ
+    // 3. Dispatch workflow events (BullMQ when workers + Redis enabled, inline fallback otherwise)
     if (isStageChanging && input.stage) {
-      try {
-        await enqueueWorkflowEvent(
-          'deal.stage_updated',
-          {
-            tenantId,
-            dealId,
+      if (process.env.ENABLE_WORKERS === 'true' && process.env.REDIS_URL) {
+        try {
+          await enqueueWorkflowEvent(
+            'deal.stage_updated',
+            {
+              tenantId,
+              dealId,
+              previousStage: prevStage,
+              newStage: input.stage,
+              userId,
+            },
+            `workflow-deal-${dealId}-${input.stage}-${Date.now()}`
+          );
+        } catch (err: any) {
+          console.warn(`[dealService] Could not enqueue deal.stage_updated event to Redis:`, err.message);
+          dispatchModuleWorkflowEvent(tenantId, 'deals', 'on_stage_change', {
+            ...updated,
+            entityId: dealId,
             previousStage: prevStage,
             newStage: input.stage,
             userId,
-          },
-          `workflow-deal-${dealId}-${input.stage}-${Date.now()}`
-        );
-      } catch (err: any) {
-        console.warn(`[dealService] Could not enqueue deal.stage_updated event to Redis:`, err.message);
+          });
+        }
+      } else {
+        dispatchModuleWorkflowEvent(tenantId, 'deals', 'on_stage_change', {
+          ...updated,
+          entityId: dealId,
+          previousStage: prevStage,
+          newStage: input.stage,
+          userId,
+        });
       }
+    } else {
+      dispatchModuleWorkflowEvent(tenantId, 'deals', 'on_update', {
+        ...updated,
+        entityId: dealId,
+        userId,
+      });
     }
 
     return updated;

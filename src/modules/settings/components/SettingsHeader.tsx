@@ -1,10 +1,10 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { 
-  ChevronRight, 
-  Search, 
-  ShieldCheck, 
-  LayoutGrid, 
+import {
+  ChevronRight,
+  Search,
+  ShieldCheck,
+  LayoutGrid,
   ArrowLeft,
   Sparkles
 } from 'lucide-react';
@@ -56,15 +56,19 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
           layouts: 'Layout & Fields Editor',
           picklists: 'Picklist Manager',
           numbering: 'Auto-Numbering Sequences',
-          workflows: 'Workflow Rules',
+          workflows: 'Workflow Studio (DAG)',
+          forms: 'Web Forms & Routing',
           cron: 'Scheduled Triggers',
-          webhooks: 'Webhooks',
+          webhooks: 'Webhooks Gateway',
           email: 'Outgoing Email Server',
           templates: 'Email Templates',
           notifications: 'Notification Dispatcher',
           company: 'Company Branding',
           fiscal: 'Currency & Fiscal Settings',
-          audit: 'Audit Trail Logs',
+          audit: 'Unified Audit Trail',
+          popia: 'POPIA Governance',
+          accounting: 'Sage SA & Xero Sync',
+          calendars: 'Working Calendars & Shutdown',
         };
 
         crumbs.push({

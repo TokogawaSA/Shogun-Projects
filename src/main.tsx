@@ -5,13 +5,13 @@ import App from './App';
 import { AuthProvider } from './context/AuthContext';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { ProjectProvider } from './context/ProjectContext';
-import { HierarchyProvider } from './context/HierarchyContext';
+import { SettingsProvider } from './context/SettingsContext';
 import './index.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 1000 * 60 * 2, // 2 minutes cache validity
+      staleTime: 1000 * 60 * 2,
       refetchOnWindowFocus: false,
       retry: 1,
     },
@@ -23,11 +23,11 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <CurrencyProvider>
-          <ProjectProvider>
-            <HierarchyProvider>
+          <SettingsProvider>
+            <ProjectProvider>
               <App />
-            </HierarchyProvider>
-          </ProjectProvider>
+            </ProjectProvider>
+          </SettingsProvider>
         </CurrencyProvider>
       </AuthProvider>
     </QueryClientProvider>

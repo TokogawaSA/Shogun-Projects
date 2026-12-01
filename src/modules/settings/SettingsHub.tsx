@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React from 'react';
+import { Link, useOutletContext } from 'react-router-dom';
+import { MODULE_LIST } from '../../config/moduleRegistry';
+import { useSettings } from '../../context/SettingsContext';
 import {
   Users,
   Layers,
@@ -142,7 +144,11 @@ const HubCard: React.FC<HubCardProps> = ({
 };
 
 export const SettingsHub: React.FC = () => {
-  const [searchQuery, setSearchQuery] = useState('');
+  const outletCtx = useOutletContext<{ searchQuery: string; setSearchQuery: (q: string) => void } | undefined>();
+  const searchQuery = outletCtx?.searchQuery ?? '';
+  const setSearchQuery = outletCtx?.setSearchQuery ?? (() => { });
+  const { isModuleActive } = useSettings();
+  const activeCount = MODULE_LIST.filter((m) => isModuleActive(m.id)).length;
 
   const bentoSections = [
     {
@@ -228,10 +234,16 @@ export const SettingsHub: React.FC = () => {
       links: [
         {
           to: '/settings/automation/workflows',
-          label: 'Workflow Rules',
-          description: 'Multi-step condition engines (On Create, Update, Stage Change)',
+          label: 'Visual Workflow Studio',
+          description: 'Multi-module DAG flowcharts, presets & execution logs',
           icon: GitFork,
-          badge: 'Engine',
+          badge: 'DAG IR',
+        },
+        {
+          to: '/settings/automation/forms',
+          label: 'Web Forms & Routing',
+          description: 'Public forms with conditional multi-module routing',
+          icon: TableProperties,
         },
         {
           to: '/settings/automation/cron',
@@ -384,7 +396,9 @@ export const SettingsHub: React.FC = () => {
             </div>
             <div>
               <p className="text-xs text-slate-400">Active Modules</p>
-              <p className="text-sm font-bold text-slate-100 font-mono">5 Core Modules</p>
+              <p className="text-sm font-bold text-slate-100 font-mono">
+                {activeCount}/{MODULE_LIST.length} Modules Live
+              </p>
             </div>
           </div>
           <div className="flex items-center gap-3">

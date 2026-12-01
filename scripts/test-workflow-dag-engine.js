@@ -226,6 +226,188 @@ async function runAsyncTests() {
     }
   })();
 
+  // 7. Test Parallel Branch DAG Fan-Out + True/False Handle Routing
+  await (async () => {
+    totalTests++;
+    try {
+      const parallelDagWorkflow = {
+        id: 'wf_test_parallel_dag',
+        name: 'Parallel Multi-Branch Invoice Automation',
+        targetModule: 'invoices',
+        triggerType: 'on_stage_change',
+        isActive: true,
+        graphData: {
+          id: 'wf_test_parallel_dag',
+          name: 'Parallel Multi-Branch Invoice Automation',
+          isActive: true,
+          trigger: {
+            id: 'trig_1',
+            type: 'event_trigger',
+            module: 'invoices',
+            event: 'on_stage_change',
+          },
+          nodes: [
+            {
+              id: 'cond_1',
+              type: 'condition',
+              position: { x: 250, y: 180 },
+              data: {
+                logicalOperator: 'AND',
+                rules: [
+                  { field: 'status', operator: 'in', value: 'paid, overdue' },
+                  { field: 'invoiceNumber', operator: 'not_contains', value: 'DRAFT' },
+                ],
+              },
+            },
+            {
+              id: 'act_true_a',
+              type: 'action_send_notification',
+              position: { x: 100, y: 340 },
+              data: {
+                recipientRole: 'finance',
+                message: 'Invoice {{invoiceNumber}} settled ({{grandTotal}})',
+              },
+            },
+            {
+              id: 'act_true_b',
+              type: 'action_send_email',
+              position: { x: 400, y: 340 },
+              data: {
+                to: 'billing@acme.com',
+                subject: 'Receipt for {{invoiceNumber}}',
+              },
+            },
+            {
+              id: 'act_false',
+              type: 'action_send_notification',
+              position: { x: 650, y: 340 },
+              data: {
+                recipientRole: 'ops',
+                message: 'Skipped branch',
+              },
+            },
+          ],
+          edges: [
+            { id: 'e0', source: 'trig_1', target: 'cond_1' },
+            { id: 'e1', source: 'cond_1', target: 'act_true_a', sourceHandle: 'true' },
+            { id: 'e2', source: 'cond_1', target: 'act_true_b', sourceHandle: 'true' },
+            { id: 'e3', source: 'cond_1', target: 'act_false', sourceHandle: 'false' },
+          ],
+        },
+      };
+
+      const payload = {
+        invoiceNumber: 'INV-1042',
+        status: 'paid',
+        grandTotal: 18500,
+      };
+
+      const result = await executeWorkflow(parallelDagWorkflow, payload);
+      assert.strictEqual(result.status, 'success');
+      assert.strictEqual(result.actionsPerformed.length, 2, 'Both parallel TRUE branches must execute while FALSE branch is skipped');
+      const executedNodeIds = result.actionsPerformed.map((a) => a.nodeId).sort();
+      assert.deepStrictEqual(executedNodeIds, ['act_true_a', 'act_true_b']);
+
+      passedTests++;
+      console.log('  ✓ PASSED: Parallel DAG fan-out executes all TRUE branches and skips FALSE handle');
+    } catch (err) {
+      console.error('  ✗ FAILED: Parallel DAG fan-out execution');
+      console.error(`    ${err.message}`);
+    }
+  })();
+
+  // 8. Test Recursion Depth Guard (_workflowDepth >= 3)
+  await (async () => {
+    totalTests++;
+    try {
+      const recursiveWorkflow = {
+        id: 'wf_test_depth_guard',
+        name: 'Loop Guard Test',
+        targetModule: 'tasks',
+        triggerType: 'on_update',
+        isActive: true,
+        conditions: [],
+        actions: [
+          {
+            type: 'send_notification',
+            config: { message: 'Should be skipped at max depth' },
+          },
+        ],
+      };
+
+      const result = await executeWorkflow(recursiveWorkflow, { title: 'Loop Task', _workflowDepth: 3 });
+      assert.strictEqual(result.status, 'skipped');
+      assert.strictEqual(result.actionsPerformed.length, 0);
+
+      passedTests++;
+      console.log('  ✓ PASSED: Recursion depth guard prevents infinite workflow loops at depth >= 3');
+    } catch (err) {
+      console.error('  ✗ FAILED: Recursion depth guard test');
+      console.error(`    ${err.message}`);
+    }
+  })();
+
+  // 9. Test Trigger Project Template Action Node & Merge Tag Resolution
+  await (async () => {
+    totalTests++;
+    try {
+      const templateWorkflow = {
+        id: 'wf_test_project_template',
+        name: 'Deal Won -> Trigger Project Template',
+        targetModule: 'deals',
+        triggerType: 'on_stage_change',
+        isActive: true,
+        graphData: {
+          id: 'wf_test_project_template',
+          trigger: {
+            id: 'trig_pt',
+            type: 'event_trigger',
+            module: 'deals',
+            event: 'on_stage_change',
+            targetStage: 'closed_won',
+          },
+          nodes: [
+            {
+              id: 'act_pt_1',
+              type: 'action_trigger_project_template',
+              position: { x: 250, y: 200 },
+              data: {
+                label: 'Launch Delivery Template',
+                templateId: 'ptmpl_website_redesign',
+                templateName: 'Website Redesign Blueprint',
+                projectTitle: '{{dealName}} - Delivery Workspace',
+                projectDescription: 'Auto-created from deal {{dealNumber}}',
+              },
+            },
+          ],
+          edges: [{ id: 'e-pt-1', source: 'trig_pt', target: 'act_pt_1' }],
+        },
+      };
+
+      const result = await executeWorkflow(templateWorkflow, {
+        dealName: 'Acme Corp Portal',
+        dealNumber: 'OPP-0042',
+        stage: 'closed_won',
+        _dryRun: true,
+      });
+
+      assert.strictEqual(result.status, 'success');
+      assert.strictEqual(result.actionsPerformed.length, 1);
+      assert.strictEqual(result.actionsPerformed[0].type, 'action_trigger_project_template');
+      assert.strictEqual(result.actionsPerformed[0].details.templateId, 'ptmpl_website_redesign');
+      assert.strictEqual(
+        result.actionsPerformed[0].details.projectTitle,
+        'Acme Corp Portal - Delivery Workspace'
+      );
+
+      passedTests++;
+      console.log('  ✓ PASSED: Trigger Project Template node resolves merge tags and records template action');
+    } catch (err) {
+      console.error('  ✗ FAILED: Trigger Project Template action test');
+      console.error(`    ${err.message}`);
+    }
+  })();
+
   console.log(`\n📊 [Test Results] ${passedTests}/${totalTests} unit tests passed successfully.`);
 
   if (passedTests === totalTests) {

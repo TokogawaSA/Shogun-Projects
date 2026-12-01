@@ -8,7 +8,8 @@ import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { EntityModuleName } from '../../../types/crmEntities';
 import { useEntityRecord } from '../hooks/useEntityRecord';
-import { getModuleLayoutForSegment } from '../utils/moduleLayouts';
+import { useSettings } from '../../../context/SettingsContext';
+import { buildCustomizedModuleLayout } from '../utils/moduleLayouts';
 import { getRecordSegment } from '../utils/customerSegment';
 import { EntityHeader } from '../components/EntityHeader';
 import { RelatedListsNav, SubPanelTab } from '../components/RelatedListsNav';
@@ -37,8 +38,27 @@ export const EntityDetailView: React.FC = () => {
   const [billingAction, setBillingAction] = useState<'new_quote' | 'new_invoice' | null>(null);
   const [isConvertModalOpen, setIsConvertModalOpen] = useState<boolean>(false);
 
+  const {
+    getModuleSchema,
+    getStandardFieldOverrides,
+    getPicklistValues,
+    getFieldPermission,
+  } = useSettings();
+  const moduleSchema = getModuleSchema(currentModule);
   const recordSegment = getRecordSegment(record);
-  const layoutBlocks = getModuleLayoutForSegment(currentModule, recordSegment);
+  const layoutBlocks = buildCustomizedModuleLayout(currentModule, recordSegment, {
+    schema: moduleSchema,
+    standardFieldOverrides: getStandardFieldOverrides(currentModule),
+    getPicklistValues,
+    getFieldPermission,
+  });
+
+  // Include primary summary block plus any tenant-defined custom layout blocks on the default Summary tab
+  const customBlockIds = new Set((moduleSchema.blocks || []).map((b) => b.blockId));
+  customBlockIds.add('default_custom');
+  const summaryBlocks = layoutBlocks.filter(
+    (b, idx) => idx === 0 || customBlockIds.has(b.id)
+  );
 
   if (loading) {
     return (
@@ -117,7 +137,7 @@ export const EntityDetailView: React.FC = () => {
           <div className="space-y-6 animate-fadeIn">
             <EntitySummaryWidget moduleName={currentModule} record={record} />
             <EntityBlocksViewer
-              blocks={layoutBlocks.slice(0, 1)}
+              blocks={summaryBlocks}
               record={record}
               onUpdateField={updateField}
             />

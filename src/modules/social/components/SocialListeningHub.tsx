@@ -28,6 +28,9 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useSocialStream } from '../hooks/useSocialStream';
+import { apiClient } from '../../../services/api';
+import { useSettings } from '../../../context/SettingsContext';
+import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
 import { EscalateToTaskModal } from './EscalateToTaskModal';
 import { LinkContactModal } from './LinkContactModal';
 import { ListeningRulesModal } from './ListeningRulesModal';
@@ -61,6 +64,8 @@ const PlatformIcon: React.FC<{ platform: string; className?: string }> = ({ plat
 };
 
 export const SocialListeningHub: React.FC = () => {
+  const { getPicklistValues } = useSettings();
+  const socialStatuses = getPicklistValues('social', 'status');
   // Filter States
   const [platformFilter, setPlatformFilter] = useState<string>('all');
   const [sentimentFilter, setSentimentFilter] = useState<SocialSentiment | 'all'>('all');
@@ -565,16 +570,34 @@ export const SocialListeningHub: React.FC = () => {
                     </span>
                   </div>
 
-                  {selectedInteraction.postUrl && (
-                    <a
-                      href={selectedInteraction.postUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1"
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={selectedInteraction.status}
+                      onChange={async (e) => {
+                        await apiClient.put(`/v1/social/interactions/${selectedInteraction.id}`, {
+                          status: e.target.value,
+                        });
+                        refetch();
+                      }}
+                      className="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-mono text-slate-200"
                     >
-                      <ExternalLink className="w-3 h-3" /> Original
-                    </a>
-                  )}
+                      {socialStatuses.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                    {selectedInteraction.postUrl && (
+                      <a
+                        href={selectedInteraction.postUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3 h-3" /> Original
+                      </a>
+                    )}
+                  </div>
                 </div>
 
                 {/* Quick Action Escalation Bar */}
@@ -614,7 +637,7 @@ export const SocialListeningHub: React.FC = () => {
                 </h4>
 
                 {Array.isArray(selectedInteraction.threadHistory) &&
-                selectedInteraction.threadHistory.length > 0 ? (
+                  selectedInteraction.threadHistory.length > 0 ? (
                   selectedInteraction.threadHistory.map((msg, idx) => {
                     const isOutbound = msg.isOutbound;
                     return (
@@ -647,6 +670,17 @@ export const SocialListeningHub: React.FC = () => {
                     {selectedInteraction.content}
                   </div>
                 )}
+                <ModuleCustomFieldsSection
+                  module="social"
+                  values={(selectedInteraction as any).customFields || {}}
+                  onChange={async (nextCf) => {
+                    await apiClient.put(`/v1/social/interactions/${selectedInteraction.id}`, {
+                      customFields: nextCf,
+                    });
+                    refetch();
+                  }}
+                  compact
+                />
               </div>
 
               {/* Inline Reply Textarea */}

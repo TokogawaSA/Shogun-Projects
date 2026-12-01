@@ -116,3 +116,64 @@ export const DEFAULT_COLUMNS: TaskStatusColumn[] = [
   { id: 'review', name: 'In Review', color: 'purple', order: 3 },
   { id: 'done', name: 'Done', color: 'emerald', order: 4 },
 ];
+
+export interface ProjectTemplateMilestone {
+  id: string;
+  title: string;
+  description?: string;
+  dueOffsetDays?: number;
+}
+
+export interface ProjectTemplateTask {
+  id: string;
+  title: string;
+  description?: string;
+  status: string;
+  priority: TaskPriority;
+  issueType?: IssueType;
+  estimatedHours?: number;
+  dueOffsetDays?: number;
+  milestoneRefId?: string;
+  subtasks?: Array<{ title: string }>;
+  tags?: string[];
+}
+
+export interface ProjectTemplateBudget {
+  capexBudget?: number;
+  opexBudget?: number;
+  laborBudget?: number;
+  profitMarginPercent?: number;
+}
+
+export interface ProjectTemplate {
+  id: string;
+  tenantId?: string;
+  name: string;
+  description: string;
+  category: string;
+  defaultTitlePattern: string;
+  defaultDescription?: string;
+  defaultBudget?: ProjectTemplateBudget;
+  columns?: TaskStatusColumn[];
+  milestones: ProjectTemplateMilestone[];
+  tasks: ProjectTemplateTask[];
+  isActive: boolean;
+  createdById?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface InstantiateProjectTemplateResult {
+  project: {
+    id: string;
+    title: string;
+    description?: string;
+    code?: string;
+    ownerId?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  };
+  template: ProjectTemplate;
+  milestonesCreated: number;
+  tasksCreated: number;
+}

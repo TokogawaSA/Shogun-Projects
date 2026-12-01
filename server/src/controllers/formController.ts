@@ -4,6 +4,11 @@ import {
   getFormSubmissionsFromStore,
 } from '../services/formRoutingService.js';
 import { findMatchingRoutingRule } from '../utils/formConditionalEngine.js';
+import {
+  loadTenantWebForms,
+  saveTenantWebForms,
+  findPublishedPublicForm,
+} from '../services/customizationService.js';
 
 function getTenantId(req: Request): string {
   const userTenant = (req.user || (req as any).tenantContext)?.tenantId || (req as any).tenantId;
@@ -14,20 +19,10 @@ function getTenantId(req: Request): string {
   return '';
 }
 
-// In-memory tenant web forms storage (persisted alongside tenant workflows)
-const formsStore = new Map<string, any[]>();
-
-function getTenantForms(tenantId: string): any[] {
-  if (!formsStore.has(tenantId)) {
-    formsStore.set(tenantId, []);
-  }
-  return formsStore.get(tenantId)!;
-}
-
 export async function getForms(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = getTenantId(req);
-    const forms = getTenantForms(tenantId);
+    const forms = await loadTenantWebForms(tenantId);
     res.json(forms);
   } catch (err: any) {
     res.status(500).json({
@@ -41,7 +36,7 @@ export async function getFormById(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = getTenantId(req);
     const { id } = req.params;
-    const forms = getTenantForms(tenantId);
+    const forms = await loadTenantWebForms(tenantId);
     const form = forms.find((f) => f.id === id || f.slug === id);
 
     if (!form) {
@@ -61,7 +56,7 @@ export async function createForm(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = getTenantId(req);
     const data = req.body;
-    const forms = getTenantForms(tenantId);
+    const forms = await loadTenantWebForms(tenantId);
 
     const newForm = {
       id: data.id || `form_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -85,7 +80,8 @@ export async function createForm(req: Request, res: Response): Promise<void> {
       updatedAt: new Date().toISOString(),
     };
 
-    forms.unshift(newForm);
+    const nextForms = [newForm, ...forms];
+    await saveTenantWebForms(tenantId, nextForms);
     res.status(201).json(newForm);
   } catch (err: any) {
     res.status(500).json({
@@ -100,7 +96,7 @@ export async function updateForm(req: Request, res: Response): Promise<void> {
     const tenantId = getTenantId(req);
     const { id } = req.params;
     const data = req.body;
-    const forms = getTenantForms(tenantId);
+    const forms = await loadTenantWebForms(tenantId);
     const index = forms.findIndex((f) => f.id === id);
 
     if (index === -1) {
@@ -108,7 +104,7 @@ export async function updateForm(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    forms[index] = {
+    const updatedForm = {
       ...forms[index],
       ...data,
       id: forms[index].id,
@@ -116,7 +112,11 @@ export async function updateForm(req: Request, res: Response): Promise<void> {
       updatedAt: new Date().toISOString(),
     };
 
-    res.json(forms[index]);
+    const nextForms = [...forms];
+    nextForms[index] = updatedForm;
+    await saveTenantWebForms(tenantId, nextForms);
+
+    res.json(updatedForm);
   } catch (err: any) {
     res.status(500).json({
       error: 'Failed to update form.',
@@ -129,9 +129,9 @@ export async function deleteForm(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = getTenantId(req);
     const { id } = req.params;
-    const forms = getTenantForms(tenantId);
+    const forms = await loadTenantWebForms(tenantId);
     const updated = forms.filter((f) => f.id !== id);
-    formsStore.set(tenantId, updated);
+    await saveTenantWebForms(tenantId, updated);
     res.json({ success: true, message: 'Web form deleted successfully.' });
   } catch (err: any) {
     res.status(500).json({
@@ -145,7 +145,7 @@ export async function getFormSubmissions(req: Request, res: Response): Promise<v
   try {
     const tenantId = getTenantId(req);
     const { id } = req.params;
-    const submissions = getFormSubmissionsFromStore(id, tenantId);
+    const submissions = await getFormSubmissionsFromStore(id, tenantId);
     res.json(submissions);
   } catch (err: any) {
     res.status(500).json({
@@ -157,7 +157,6 @@ export async function getFormSubmissions(req: Request, res: Response): Promise<v
 
 export async function simulateFormRoute(req: Request, res: Response): Promise<void> {
   try {
-    const tenantId = getTenantId(req);
     const { form, submissionData } = req.body;
 
     if (!form || !submissionData) {
@@ -191,31 +190,14 @@ export async function simulateFormRoute(req: Request, res: Response): Promise<vo
 export async function getPublicForm(req: Request, res: Response): Promise<void> {
   try {
     const { slugOrId } = req.params;
+    const matched = await findPublishedPublicForm(slugOrId);
 
-    // Search across tenants for published form matching slug or ID
-    let matchedForm: any = null;
-    for (const [_, forms] of formsStore.entries()) {
-      const found = forms.find(
-        (f) => (f.id === slugOrId || f.slug === slugOrId) && f.status === 'published'
-      );
-      if (found) {
-        matchedForm = found;
-        break;
-      }
-    }
-
-    // If not found in memory, check initial forms
-    if (!matchedForm) {
-      const defaultForms = getInitialForms('tenant-default');
-      matchedForm = defaultForms.find((f) => f.id === slugOrId || f.slug === slugOrId);
-    }
-
-    if (!matchedForm) {
+    if (!matched) {
       res.status(404).json({ error: 'Requested form is unavailable or unpublished.' });
       return;
     }
 
-    // Return sanitized public definition (excludes internal tenant secrets)
+    const matchedForm = matched.form;
     res.json({
       id: matchedForm.id,
       title: matchedForm.title,
@@ -240,33 +222,15 @@ export async function submitPublicForm(req: Request, res: Response): Promise<voi
     const { slugOrId } = req.params;
     const submissionData = req.body;
 
-    let matchedForm: any = null;
-    let foundTenantId = 'tenant-default';
-
-    for (const [tId, forms] of formsStore.entries()) {
-      const found = forms.find((f) => f.id === slugOrId || f.slug === slugOrId);
-      if (found) {
-        matchedForm = found;
-        foundTenantId = tId;
-        break;
-      }
-    }
-
-    if (!matchedForm) {
-      const defaultForms = getInitialForms('tenant-default');
-      matchedForm = defaultForms.find((f) => f.id === slugOrId || f.slug === slugOrId);
-    }
-
-    if (!matchedForm) {
+    const matched = await findPublishedPublicForm(slugOrId);
+    if (!matched) {
       res.status(404).json({ error: 'Form not found or no longer active.' });
       return;
     }
 
-    // Increment submissions count
-    matchedForm.submissionsCount = (matchedForm.submissionsCount || 0) + 1;
-
-    // Execute full conditional workflow routing
+    const { tenantId: foundTenantId, form: matchedForm } = matched;
     const clientIp = req.ip || (req.headers['x-forwarded-for'] as string);
+
     const routingResult = await routeFormSubmission({
       tenantId: foundTenantId,
       form: matchedForm,

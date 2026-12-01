@@ -15,6 +15,7 @@ import {
   CustomerSegment,
 } from '../../../types/crmEntities';
 import { useCurrency } from '../../../context/CurrencyContext';
+import { useSettings } from '../../../context/SettingsContext';
 import { MassEditModal } from '../components/MassEditModal';
 import {
   getRecordSegment,
@@ -236,7 +237,102 @@ export const EntityListView: React.FC = () => {
       : 'leads'
   ) as EntityModuleName;
 
-  const schema = MODULE_SCHEMAS[currentModule] || MODULE_SCHEMAS.leads;
+  const baseSchema = MODULE_SCHEMAS[currentModule] || MODULE_SCHEMAS.leads;
+  const {
+    getModuleMeta,
+    getModuleCustomFields,
+    getStandardFieldOverrides,
+    getPicklistValues,
+    getFieldPermission,
+    canPerformModuleAction,
+  } = useSettings();
+
+  const moduleMeta = getModuleMeta(currentModule);
+  const stdOverrides = getStandardFieldOverrides(currentModule);
+  const customFieldsList = getModuleCustomFields(currentModule);
+
+  const schema = useMemo(() => {
+    const resolveStdOverride = (fieldName: string) => {
+      if (stdOverrides[fieldName]) return stdOverrides[fieldName];
+      if (fieldName === 'assignedUserName') return stdOverrides.assignedUserId;
+      if (fieldName === 'accountName') return stdOverrides.accountId;
+      if (fieldName === 'contactName') return stdOverrides.contactId;
+      return undefined;
+    };
+
+    const customizedBaseFields: FieldDefinition[] = baseSchema.fields
+      .filter((f) => {
+        const ov = resolveStdOverride(f.name);
+        if (ov?.isHidden) return false;
+        return getFieldPermission(currentModule, f.name) !== 'hidden';
+      })
+      .map((f) => {
+        const ov = resolveStdOverride(f.name);
+        const perm = getFieldPermission(currentModule, f.name);
+        let picklistValues = f.picklistValues;
+        if (f.type === 'picklist' && !f.name.startsWith('customFields.')) {
+          const dynOpts = getPicklistValues(currentModule, f.name);
+          if (dynOpts && dynOpts.length > 0) {
+            picklistValues = dynOpts;
+          }
+        }
+        return {
+          ...f,
+          label: ov?.label && ov.label.trim() !== '' ? ov.label : f.label,
+          isRequired: ov?.isRequired !== undefined ? ov.isRequired : f.isRequired,
+          isReadOnly:
+            (ov?.isReadOnly !== undefined ? ov.isReadOnly : Boolean(f.isReadOnly)) ||
+            perm === 'read_only',
+          placeholder:
+            ov?.placeholder !== undefined && ov.placeholder !== ''
+              ? ov.placeholder
+              : f.placeholder,
+          tooltip: ov?.tooltip !== undefined && ov.tooltip !== '' ? ov.tooltip : f.tooltip,
+          defaultValue: ov?.defaultValue !== undefined ? ov.defaultValue : f.defaultValue,
+          sortOrder: ov?.sortOrder !== undefined ? ov.sortOrder : f.sortOrder,
+          picklistValues,
+        };
+      })
+      .sort((a, b) => a.sortOrder - b.sortOrder);
+
+    const customCols: FieldDefinition[] = customFieldsList
+      .filter(
+        (cf) =>
+          getFieldPermission(currentModule, `customFields.${cf.fieldId}`) !== 'hidden' &&
+          getFieldPermission(currentModule, cf.fieldId) !== 'hidden'
+      )
+      .map((cf, idx) => {
+        const perm = getFieldPermission(currentModule, `customFields.${cf.fieldId}`);
+        return {
+          name: `customFields.${cf.fieldId}`,
+          label: cf.label,
+          type: (cf.type === 'currency' || cf.type === 'number' || cf.type === 'boolean' || cf.type === 'date' || cf.type === 'picklist'
+            ? cf.type
+            : 'text') as FieldDefinition['type'],
+          column: 2,
+          sortOrder: 50 + (cf.sortOrder ?? idx),
+          isRequired: cf.isRequired,
+          isReadOnly: perm === 'read_only',
+          defaultValue: cf.defaultValue,
+          picklistValues: cf.picklistValues,
+        };
+      });
+
+    return {
+      ...baseSchema,
+      title: moduleMeta?.label || baseSchema.title,
+      singular: moduleMeta?.singularLabel || baseSchema.singular,
+      fields: [...customizedBaseFields, ...customCols],
+    };
+  }, [
+    baseSchema,
+    currentModule,
+    moduleMeta,
+    stdOverrides,
+    customFieldsList,
+    getPicklistValues,
+    getFieldPermission,
+  ]);
   const ModuleIcon = schema.icon;
 
   // Local State
@@ -291,14 +387,48 @@ export const EntityListView: React.FC = () => {
     setSearchQuery('');
   }, [currentModule]);
 
+  // Sync visibleColumns when schema changes (remove hidden fields, auto-expose newly created custom fields)
+  useEffect(() => {
+    const validFieldNames = new Set(schema.fields.map((f) => f.name));
+    const customColNames = customFieldsList.map((cf) => `customFields.${cf.fieldId}`);
+    setVisibleColumns((prev) => {
+      const filtered = prev.filter((name) => validFieldNames.has(name));
+      // Append any custom fields that aren't already tracked in user's explicitly hidden list
+      let hiddenByUser: string[] = [];
+      try {
+        const rawHidden = localStorage.getItem(`crm_cols_hidden_${currentModule}`);
+        if (rawHidden) hiddenByUser = JSON.parse(rawHidden);
+      } catch { }
+      const merged = [...filtered];
+      for (const cfName of customColNames) {
+        if (validFieldNames.has(cfName) && !merged.includes(cfName) && !hiddenByUser.includes(cfName)) {
+          merged.push(cfName);
+        }
+      }
+      if (merged.length === 0) {
+        return schema.fields.slice(0, 7).map((f) => f.name);
+      }
+      if (merged.length === prev.length && merged.every((v, i) => v === prev[i])) {
+        return prev;
+      }
+      return merged;
+    });
+  }, [schema.fields, customFieldsList, currentModule]);
+
   // Save Column Preference
   const toggleColumn = (fieldName: string) => {
     setVisibleColumns((prev) => {
-      const updated = prev.includes(fieldName)
+      const isRemoving = prev.includes(fieldName);
+      const updated = isRemoving
         ? prev.filter((name) => name !== fieldName)
         : [...prev, fieldName];
       try {
         localStorage.setItem(`crm_cols_${currentModule}`, JSON.stringify(updated));
+        const rawHidden = localStorage.getItem(`crm_cols_hidden_${currentModule}`);
+        const hiddenSet = new Set<string>(rawHidden ? JSON.parse(rawHidden) : []);
+        if (isRemoving) hiddenSet.add(fieldName);
+        else hiddenSet.delete(fieldName);
+        localStorage.setItem(`crm_cols_hidden_${currentModule}`, JSON.stringify(Array.from(hiddenSet)));
       } catch { }
       return updated;
     });
@@ -329,38 +459,20 @@ export const EntityListView: React.FC = () => {
     };
   }, [currentModule, tenantId, reloadTick]);
 
-  // Primary Picklist Filter definition for pills
+  // Primary Picklist Filter definition for pills (synced live with Settings Picklist Manager)
   const filterPillOptions = useMemo(() => {
+    const toLabel = (v: string) => v.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
     if (currentModule === 'leads') {
-      return [
-        { label: 'All Leads', value: 'all' },
-        { label: 'Unqualified', value: 'unqualified' },
-        { label: 'Contacted', value: 'contacted' },
-        { label: 'Pre Qualified', value: 'pre_qualified' },
-        { label: 'Converted', value: 'converted' },
-        { label: 'Lost', value: 'lost' },
-      ];
+      const vals = getPicklistValues('leads', 'leadStatus');
+      return [{ label: 'All Leads', value: 'all' }, ...vals.map((v) => ({ label: toLabel(v), value: v }))];
     }
     if (currentModule === 'deals') {
-      return [
-        { label: 'All Deals', value: 'all' },
-        { label: 'Prospecting', value: 'prospecting' },
-        { label: 'Qualification', value: 'qualification' },
-        { label: 'Proposal', value: 'proposal_price_quote' },
-        { label: 'Negotiation', value: 'negotiation_review' },
-        { label: 'Closed Won', value: 'closed_won' },
-        { label: 'Closed Lost', value: 'closed_lost' },
-      ];
+      const vals = getPicklistValues('deals', 'stage');
+      return [{ label: 'All Deals', value: 'all' }, ...vals.map((v) => ({ label: toLabel(v), value: v }))];
     }
     if (currentModule === 'accounts') {
-      return [
-        { label: 'All Accounts', value: 'all' },
-        { label: 'Customers', value: 'customer' },
-        { label: 'Individuals (B2C)', value: 'individual' },
-        { label: 'Prospects', value: 'prospect' },
-        { label: 'Partners', value: 'partner' },
-        { label: 'Vendors', value: 'vendor' },
-      ];
+      const vals = getPicklistValues('accounts', 'accountType');
+      return [{ label: 'All Accounts', value: 'all' }, ...vals.map((v) => ({ label: toLabel(v), value: v }))];
     }
     if (currentModule === 'contacts') {
       return [
@@ -369,7 +481,7 @@ export const EntityListView: React.FC = () => {
       ];
     }
     return [{ label: 'All', value: 'all' }];
-  }, [currentModule]);
+  }, [currentModule, getPicklistValues]);
 
   const segmentCounts = useMemo(() => {
     let b2b = 0;
@@ -587,22 +699,24 @@ export const EntityListView: React.FC = () => {
                 key={mod}
                 onClick={() => navigate(`/crm/${mod}`)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${currentModule === mod
-                    ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
-                    : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                  ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                   }`}
               >
-                {MODULE_SCHEMAS[mod].title}
+                {getModuleMeta(mod).shortLabel || MODULE_SCHEMAS[mod].title}
               </button>
             ))}
           </div>
 
-          <button
-            onClick={() => navigate(`/crm/${currentModule}/new`)}
-            className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-xl shadow-lg shadow-indigo-500/25 transition-all"
-          >
-            <Plus className="w-4 h-4" />
-            New {schema.singular}
-          </button>
+          {canPerformModuleAction(currentModule, 'create') && (
+            <button
+              onClick={() => navigate(`/crm/${currentModule}/new`)}
+              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 rounded-xl shadow-lg shadow-indigo-500/25 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              New {schema.singular}
+            </button>
+          )}
         </div>
       </div>
 
@@ -645,10 +759,10 @@ export const EntityListView: React.FC = () => {
                 setCurrentPage(1);
               }}
               className={`px-3 py-1 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${segmentFilter === tab.key
-                  ? tab.key === 'B2C'
-                    ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/20'
-                    : 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
+                ? tab.key === 'B2C'
+                  ? 'bg-teal-600 text-white shadow-sm shadow-teal-600/20'
+                  : 'bg-indigo-600 text-white shadow-sm shadow-indigo-600/20'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60'
                 }`}
             >
               {tab.label}
@@ -663,8 +777,8 @@ export const EntityListView: React.FC = () => {
               key={pill.value}
               onClick={() => setActiveFilterPill(pill.value)}
               className={`text-xs px-3 py-1.5 rounded-xl border whitespace-nowrap transition-all ${activeFilterPill === pill.value
-                  ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/40 font-medium'
-                  : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:bg-slate-800/80 hover:text-slate-200'
+                ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/40 font-medium'
+                : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:bg-slate-800/80 hover:text-slate-200'
                 }`}
             >
               {pill.label}
@@ -858,8 +972,8 @@ export const EntityListView: React.FC = () => {
                     <tr
                       key={item.id}
                       className={`group transition-colors ${isSelected
-                          ? 'bg-indigo-950/30 hover:bg-indigo-950/40'
-                          : 'hover:bg-slate-800/40'
+                        ? 'bg-indigo-950/30 hover:bg-indigo-950/40'
+                        : 'hover:bg-slate-800/40'
                         }`}
                     >
                       {/* Checkbox */}
@@ -943,8 +1057,8 @@ export const EntityListView: React.FC = () => {
                               <td key={field.name} className="px-4 py-3">
                                 <span
                                   className={`text-[11px] px-2 py-0.5 rounded ${val
-                                      ? 'bg-emerald-500/20 text-emerald-300'
-                                      : 'bg-slate-800 text-slate-400'
+                                    ? 'bg-emerald-500/20 text-emerald-300'
+                                    : 'bg-slate-800 text-slate-400'
                                     }`}
                                 >
                                   {val ? 'Yes' : 'No'}

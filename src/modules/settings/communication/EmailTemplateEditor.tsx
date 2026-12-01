@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   FileCode,
   Plus,
@@ -12,16 +12,18 @@ import {
 import { apiClient } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import { EmailTemplate, SupportedModule } from '../../../types/settings';
+import { MODULE_LIST, MODULE_REGISTRY } from '../../../config/moduleRegistry';
+import { useSettings } from '../../../context/SettingsContext';
 
 export const EmailTemplateEditor: React.FC = () => {
   const { user } = useAuth();
+  const { getModuleCustomFields, getStandardFields } = useSettings();
   const tenantId = user?.tenantId || 'tenant-default';
 
   const [templates, setTemplates] = useState<EmailTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
 
-  // Template Form State
   const [templateName, setTemplateName] = useState('');
   const [targetModule, setTargetModule] = useState<SupportedModule>('deals');
   const [subject, setSubject] = useState('');
@@ -30,39 +32,23 @@ export const EmailTemplateEditor: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
 
-  // Dynamic Merge Tokens
-  const availableTokens: Record<SupportedModule, { label: string; token: string }[]> = {
-    deals: [
-      { label: 'Deal Title', token: '{{deal.title}}' },
-      { label: 'Deal Amount', token: '{{deal.value}}' },
-      { label: 'Pipeline Stage', token: '{{deal.pipelineStage}}' },
-      { label: 'Close Date', token: '{{deal.expectedCloseDate}}' },
-      { label: 'Rep Name', token: '{{user.displayName}}' },
-    ],
-    projects: [
-      { label: 'Project Name', token: '{{project.title}}' },
-      { label: 'Organization', token: '{{project.organizationId}}' },
-      { label: 'Owner Email', token: '{{project.ownerEmail}}' },
-    ],
-    tasks: [
-      { label: 'Task Title', token: '{{task.title}}' },
-      { label: 'Priority', token: '{{task.priority}}' },
-      { label: 'Due Date', token: '{{task.dueDate}}' },
-      { label: 'Status', token: '{{task.status}}' },
-    ],
-    accounts: [
-      { label: 'Account Name', token: '{{account.name}}' },
-      { label: 'Domain', token: '{{account.domain}}' },
-      { label: 'Industry', token: '{{account.industry}}' },
-      { label: 'Tier', token: '{{account.tier}}' },
-    ],
-    contacts: [
-      { label: 'First Name', token: '{{contact.firstName}}' },
-      { label: 'Last Name', token: '{{contact.lastName}}' },
-      { label: 'Email', token: '{{contact.email}}' },
-      { label: 'Job Title', token: '{{contact.jobTitle}}' },
-    ],
-  };
+  const availableTokens = useMemo(() => {
+    const stdTokens = getStandardFields(targetModule)
+      .filter((f) => !f.isHidden)
+      .map((f) => ({
+        label: f.label,
+        token: `{{${f.key}}}`,
+      }));
+    const customTokens = getModuleCustomFields(targetModule).map((cf) => ({
+      label: cf.label,
+      token: `{{customFields.${cf.fieldId}}}`,
+    }));
+    return [
+      ...stdTokens,
+      ...customTokens,
+      { label: 'Current User', token: '{{user.displayName}}' },
+    ];
+  }, [targetModule, getStandardFields, getModuleCustomFields]);
 
   useEffect(() => {
     let isMounted = true;
@@ -79,8 +65,6 @@ export const EmailTemplateEditor: React.FC = () => {
         } else if (isMounted) {
           setTemplates([]);
         }
-      } catch {
-        // Continue
       } finally {
         if (isMounted) setLoading(false);
       }
@@ -103,12 +87,12 @@ export const EmailTemplateEditor: React.FC = () => {
 
   const handleNewTemplate = () => {
     const newId = `tpl_${Date.now()}`;
+    const modMeta = MODULE_REGISTRY[targetModule];
     setSelectedTemplateId(newId);
-    setTemplateName('New Transactional Template');
-    setTargetModule('deals');
-    setSubject('Update regarding {{deal.title}}');
+    setTemplateName(`New ${modMeta.singularLabel} Notification`);
+    setSubject(`Update regarding {{${modMeta.primaryDisplayField}}}`);
     setHtmlBody(
-      `<div style="font-family: sans-serif; padding: 20px; color: #1e293b;">\n  <h2>Notification</h2>\n  <p>Details for {{deal.title}} valued at \${{deal.value}}.</p>\n</div>`
+      `<div style="font-family: sans-serif; padding: 20px; color: #1e293b;">\n  <h2>${modMeta.singularLabel} Update</h2>\n  <p>Record: <strong>{{${modMeta.primaryDisplayField}}}</strong></p>\n</div>`
     );
     setPreviewMode(false);
   };
@@ -140,7 +124,7 @@ export const EmailTemplateEditor: React.FC = () => {
         if (existing) {
           return prev.map((t) => (t.id === selectedTemplateId ? templateData : t));
         }
-        return [...prev, templateData];
+        return [templateData, ...prev];
       });
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
@@ -164,34 +148,21 @@ export const EmailTemplateEditor: React.FC = () => {
     }
   };
 
-  // Generate Sample Substituted Preview HTML
   const getRenderedPreview = () => {
     let rendered = htmlBody;
-    const sampleData: Record<string, string> = {
-      '{{deal.title}}': 'Acme Enterprise Cloud Migration',
-      '{{deal.value}}': '45,000',
-      '{{deal.pipelineStage}}': 'Closed Won',
-      '{{deal.expectedCloseDate}}': '2026-09-30',
-      '{{user.displayName}}': user?.displayName || 'Jane Doe (Account Exec)',
-      '{{project.title}}': 'SaaS Mobile App Sprint 4',
-      '{{project.organizationId}}': 'Shogunate Tech Org',
-      '{{project.ownerEmail}}': 'alex@shogunate.dev',
-      '{{task.title}}': 'Integrate Multi-Tenant Webhook Broker',
-      '{{task.priority}}': 'Urgent',
-      '{{task.dueDate}}': '2026-08-30',
-      '{{task.status}}': 'In Progress',
-      '{{account.name}}': 'Apex Global Holdings LLC',
-      '{{account.domain}}': 'apexglobal.com',
-      '{{account.industry}}': 'FinTech & Banking',
-      '{{account.tier}}': 'Tier 1 Enterprise',
-      '{{contact.firstName}}': 'Michael',
-      '{{contact.lastName}}': 'Vance',
-      '{{contact.email}}': 'm.vance@apexglobal.com',
-      '{{contact.jobTitle}}': 'VP of Product Architecture',
+    const sample: Record<string, any> = {
+      ...MODULE_REGISTRY[targetModule].samplePayload,
+      'user.displayName': user?.displayName || 'Alex Mercer',
     };
 
-    Object.entries(sampleData).forEach(([key, val]) => {
-      rendered = rendered.split(key).join(val);
+    rendered = rendered.replace(/\{\{([\w.]+)\}\}/g, (match, key) => {
+      if (key in sample) return String(sample[key]);
+      const parts = key.split('.');
+      let cur: any = sample;
+      for (const p of parts) {
+        cur = cur?.[p];
+      }
+      return cur !== undefined ? String(cur) : match;
     });
 
     return rendered;
@@ -199,15 +170,14 @@ export const EmailTemplateEditor: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
             <FileCode className="w-5 h-5 text-sky-400" />
-            Email Templates & Token Designer
+            Email Templates & Merge Token Designer
           </h2>
           <p className="text-xs text-slate-400">
-            Create reusable HTML email templates with dynamic merge tokens and real-time preview rendering.
+            Author reusable HTML templates with standard and custom field merge tokens across all 11 modules.
           </p>
         </div>
 
@@ -246,7 +216,6 @@ export const EmailTemplateEditor: React.FC = () => {
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
-          {/* Left Sidebar: Templates List */}
           <div className="lg:col-span-1 space-y-2">
             <h3 className="text-xs font-bold text-slate-400 uppercase font-mono px-1">
               Template Roster ({templates.length})
@@ -257,13 +226,13 @@ export const EmailTemplateEditor: React.FC = () => {
                   key={tpl.id}
                   onClick={() => loadTemplateIntoEditor(tpl)}
                   className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between group ${selectedTemplateId === tpl.id
-                      ? 'bg-sky-500/10 border-sky-500/40 text-white shadow-md shadow-sky-500/10'
-                      : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
+                    ? 'bg-sky-500/10 border-sky-500/40 text-white shadow-md shadow-sky-500/10'
+                    : 'bg-slate-900/60 border-slate-800 text-slate-300 hover:border-slate-700'
                     }`}
                 >
                   <div className="min-w-0">
                     <p className="text-xs font-bold truncate">{tpl.name}</p>
-                    <span className="text-[10px] px-2 py-0.2 rounded bg-slate-800 text-slate-400 font-mono uppercase mt-1 inline-block">
+                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-400 font-mono uppercase mt-1 inline-block">
                       {tpl.targetModule}
                     </span>
                   </div>
@@ -282,7 +251,6 @@ export const EmailTemplateEditor: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Editor & Preview Pane */}
           {selectedTemplateId ? (
             <div className="lg:col-span-3 space-y-4">
               <div className="p-6 rounded-2xl bg-slate-900/60 border border-slate-800 space-y-4 backdrop-blur-md">
@@ -304,11 +272,11 @@ export const EmailTemplateEditor: React.FC = () => {
                       onChange={(e) => setTargetModule(e.target.value as SupportedModule)}
                       className="w-full px-3 py-2 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white focus:outline-none focus:border-sky-500 font-sans"
                     >
-                      <option value="deals">Deals</option>
-                      <option value="projects">Projects</option>
-                      <option value="tasks">Tasks</option>
-                      <option value="accounts">Accounts</option>
-                      <option value="contacts">Contacts</option>
+                      {MODULE_LIST.map((mod) => (
+                        <option key={mod.id} value={mod.id}>
+                          {mod.label}
+                        </option>
+                      ))}
                     </select>
                   </div>
                 </div>
@@ -317,24 +285,24 @@ export const EmailTemplateEditor: React.FC = () => {
                   <label className="text-xs font-semibold text-slate-300">Email Subject Line</label>
                   <input
                     type="text"
-                    placeholder="Subject with tokens, e.g. Deal {{deal.title}} Won"
+                    placeholder="Subject with merge tokens..."
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     className="w-full px-3 py-2 text-xs bg-slate-800 border border-slate-700 rounded-xl text-white font-mono focus:outline-none focus:border-sky-500"
                   />
                 </div>
 
-                {/* Merge Token Picker Chips */}
                 <div className="space-y-1.5">
                   <label className="text-[11px] font-semibold text-slate-400 uppercase font-mono">
-                    Available Merge Tokens for {targetModule.toUpperCase()}
+                    Available Merge Tokens for {MODULE_REGISTRY[targetModule].label}
                   </label>
                   <div className="flex flex-wrap gap-1.5">
-                    {(availableTokens[targetModule] || []).map((t) => (
+                    {availableTokens.map((t) => (
                       <button
                         key={t.token}
                         type="button"
                         onClick={() => insertToken(t.token)}
+                        title={t.label}
                         className="px-2.5 py-1 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/25 text-sky-300 text-[11px] font-mono transition-colors flex items-center gap-1"
                       >
                         <span>+</span>
@@ -344,7 +312,6 @@ export const EmailTemplateEditor: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Editor Tabs */}
                 <div className="space-y-2 pt-2">
                   <div className="flex items-center justify-between border-b border-slate-800 pb-2">
                     <div className="flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800">
@@ -374,16 +341,11 @@ export const EmailTemplateEditor: React.FC = () => {
                       rows={12}
                       value={htmlBody}
                       onChange={(e) => setHtmlBody(e.target.value)}
-                      placeholder="<html><body><h1>Your HTML email here...</h1></body></html>"
                       className="w-full p-4 text-xs font-mono bg-slate-950 border border-slate-800 rounded-xl text-sky-200 focus:outline-none focus:border-sky-500 leading-relaxed"
                     />
                   ) : (
                     <div className="p-5 rounded-xl bg-white border border-slate-300 min-h-[300px] text-slate-900 shadow-inner">
-                      <div
-                        dangerouslySetInnerHTML={{
-                          __html: getRenderedPreview(),
-                        }}
-                      />
+                      <div dangerouslySetInnerHTML={{ __html: getRenderedPreview() }} />
                     </div>
                   )}
                 </div>
@@ -391,7 +353,7 @@ export const EmailTemplateEditor: React.FC = () => {
             </div>
           ) : (
             <div className="lg:col-span-3 p-12 rounded-2xl bg-slate-900/40 border border-slate-800 text-center text-slate-500">
-              Select or create a template to begin editing.
+              Select an email template on the left or click "New Template" to begin.
             </div>
           )}
         </div>

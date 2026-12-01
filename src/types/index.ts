@@ -105,16 +105,16 @@ export interface Task {
 
   // Multi-Assignees
   assigneeIds?: string[];
-  assignees?: import('./taskEngine').TaskAssigneeAllocation[];
+  assignees?: Array<{ userId: string; displayName?: string; allocationPercent?: number }>;
 
   // Dynamic Custom Fields Engine
   customFields?: Record<string, any>;
 
   // Rich Task Dependencies DAG
-  dependencies?: import('./taskEngine').TaskDependencyItem[];
+  dependencies?: Array<{ taskId: string; type?: string; lagDays?: number }>;
 
   // Advanced Recurrence Config
-  advancedRecurrence?: import('./taskEngine').AdvancedRecurrenceConfig;
+  advancedRecurrence?: Record<string, any>;
 
   // Pre-computed Rollups
   subtaskCountTotal?: number;
@@ -188,9 +188,6 @@ export * from './settings';
 export * from './ppm';
 export * from './catalogAndProjects';
 export * from './projectManagement';
-export * from './hierarchy';
-export * from './taskEngine';
-export * from './views';
 export * from './aec';
 
 

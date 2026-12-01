@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Booking, BookingType, LocationType } from '../types';
 import { X, Calendar } from 'lucide-react';
+import { useSettings } from '../../../context/SettingsContext';
+import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
 
 interface CreateBookingModalProps {
   isOpen: boolean;
@@ -21,6 +23,15 @@ export const CreateBookingModal: React.FC<CreateBookingModalProps> = ({
   initialAccountId,
   onCreate,
 }) => {
+  const { getPicklistValues, getStandardField } = useSettings();
+  const locationOptions = getPicklistValues('bookings', 'locationType');
+  const titleField = getStandardField('bookings', 'title');
+  const durationField = getStandardField('bookings', 'durationMinutes');
+  const locationField = getStandardField('bookings', 'locationType');
+  const guestNameField = getStandardField('bookings', 'guestName');
+  const guestEmailField = getStandardField('bookings', 'guestEmail');
+  const guestPhoneField = getStandardField('bookings', 'guestPhone');
+  const projectIdField = getStandardField('bookings', 'projectId');
   const [submitting, setSubmitting] = useState(false);
   const [title, setTitle] = useState('');
   const [selectedTypeId, setSelectedTypeId] = useState<string>(bookingTypes[0]?.id || '');
@@ -38,6 +49,7 @@ export const CreateBookingModal: React.FC<CreateBookingModalProps> = ({
   const [guestPhone, setGuestPhone] = useState('');
   const [notes, setNotes] = useState('');
   const [projectId, setProjectId] = useState(initialProjectId || '');
+  const [customFields, setCustomFields] = useState<Record<string, any>>({});
 
   if (!isOpen) return null;
 
@@ -81,7 +93,8 @@ export const CreateBookingModal: React.FC<CreateBookingModalProps> = ({
         contactId: initialContactId || null,
         accountId: initialAccountId || null,
         status: 'scheduled',
-      });
+        customAnswers: customFields,
+      } as any);
       onClose();
     } finally {
       setSubmitting(false);
@@ -128,16 +141,22 @@ export const CreateBookingModal: React.FC<CreateBookingModalProps> = ({
           )}
 
           {/* Meeting Title */}
-          <div>
-            <label className="block text-slate-400 font-medium mb-1">Session Title</label>
-            <input
-              type="text"
-              placeholder="e.g. Discovery Call, Milestone Walkthrough"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
+          {!titleField?.isHidden && (
+            <div>
+              <label className="block text-slate-400 font-medium mb-1" title={titleField?.tooltip}>
+                {titleField?.label || 'Session Title'} {titleField?.isRequired && <span className="text-rose-400">*</span>}
+              </label>
+              <input
+                type="text"
+                placeholder={titleField?.placeholder || 'e.g. Discovery Call, Milestone Walkthrough'}
+                required={titleField?.isRequired}
+                readOnly={titleField?.isReadOnly}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+          )}
 
           {/* Date, Time & Duration */}
           <div className="grid grid-cols-3 gap-2.5">
@@ -161,38 +180,48 @@ export const CreateBookingModal: React.FC<CreateBookingModalProps> = ({
                 className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
               />
             </div>
-            <div>
-              <label className="block text-slate-400 font-medium mb-1">Duration</label>
-              <select
-                value={duration}
-                onChange={(e) => setDuration(Number(e.target.value))}
-                className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
-              >
-                <option value={15}>15 mins</option>
-                <option value={30}>30 mins</option>
-                <option value={45}>45 mins</option>
-                <option value={60}>60 mins</option>
-                <option value={90}>90 mins</option>
-              </select>
-            </div>
+            {!durationField?.isHidden && (
+              <div>
+                <label className="block text-slate-400 font-medium mb-1" title={durationField?.tooltip}>
+                  {durationField?.label || 'Duration'}
+                </label>
+                <select
+                  value={duration}
+                  disabled={durationField?.isReadOnly}
+                  onChange={(e) => setDuration(Number(e.target.value))}
+                  className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  <option value={15}>15 mins</option>
+                  <option value={30}>30 mins</option>
+                  <option value={45}>45 mins</option>
+                  <option value={60}>60 mins</option>
+                  <option value={90}>90 mins</option>
+                </select>
+              </div>
+            )}
           </div>
 
           {/* Location / Meeting Type */}
           <div className="grid grid-cols-2 gap-2.5">
-            <div>
-              <label className="block text-slate-400 font-medium mb-1">Location Format</label>
-              <select
-                value={locationType}
-                onChange={(e) => setLocationType(e.target.value as LocationType)}
-                className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
-              >
-                <option value="google_meet">Google Meet</option>
-                <option value="zoom">Zoom</option>
-                <option value="teams">Microsoft Teams</option>
-                <option value="phone">Phone Call</option>
-                <option value="in_person">In-Person Office</option>
-              </select>
-            </div>
+            {!locationField?.isHidden && (
+              <div>
+                <label className="block text-slate-400 font-medium mb-1" title={locationField?.tooltip}>
+                  {locationField?.label || 'Location Format'}
+                </label>
+                <select
+                  value={locationType}
+                  disabled={locationField?.isReadOnly}
+                  onChange={(e) => setLocationType(e.target.value as LocationType)}
+                  className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  {locationOptions.map((loc) => (
+                    <option key={loc} value={loc}>
+                      {loc.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <div>
               <label className="block text-slate-400 font-medium mb-1">Meeting Link or Location</label>
               <input
@@ -209,47 +238,66 @@ export const CreateBookingModal: React.FC<CreateBookingModalProps> = ({
           <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
             <h4 className="text-[11px] font-mono uppercase text-slate-400 font-semibold">Attendee Details</h4>
             <div className="grid grid-cols-2 gap-2.5">
+              {!guestNameField?.isHidden && (
+                <div>
+                  <label className="block text-slate-400 font-medium mb-1" title={guestNameField?.tooltip}>
+                    {guestNameField?.label || 'Guest Name'} {(guestNameField?.isRequired ?? true) && '*'}
+                  </label>
+                  <input
+                    type="text"
+                    required={guestNameField?.isRequired ?? true}
+                    readOnly={guestNameField?.isReadOnly}
+                    placeholder={guestNameField?.placeholder || 'e.g. Alex Henderson'}
+                    value={guestName}
+                    onChange={(e) => setGuestName(e.target.value)}
+                    className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              )}
+              {!guestEmailField?.isHidden && (
+                <div>
+                  <label className="block text-slate-400 font-medium mb-1" title={guestEmailField?.tooltip}>
+                    {guestEmailField?.label || 'Guest Email'} {(guestEmailField?.isRequired ?? true) && '*'}
+                  </label>
+                  <input
+                    type="email"
+                    required={guestEmailField?.isRequired ?? true}
+                    readOnly={guestEmailField?.isReadOnly}
+                    placeholder={guestEmailField?.placeholder || 'alex@company.com'}
+                    value={guestEmail}
+                    onChange={(e) => setGuestEmail(e.target.value)}
+                    className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+              )}
+            </div>
+
+            {!guestPhoneField?.isHidden && (
               <div>
-                <label className="block text-slate-400 font-medium mb-1">Guest Name *</label>
+                <label className="block text-slate-400 font-medium mb-1" title={guestPhoneField?.tooltip}>
+                  {guestPhoneField?.label || 'Phone Number (optional)'} {guestPhoneField?.isRequired && '*'}
+                </label>
                 <input
-                  type="text"
-                  required
-                  placeholder="e.g. Alex Henderson"
-                  value={guestName}
-                  onChange={(e) => setGuestName(e.target.value)}
+                  type="tel"
+                  required={guestPhoneField?.isRequired}
+                  readOnly={guestPhoneField?.isReadOnly}
+                  placeholder={guestPhoneField?.placeholder || '+1 (555) 000-0000'}
+                  value={guestPhone}
+                  onChange={(e) => setGuestPhone(e.target.value)}
                   className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
                 />
               </div>
-              <div>
-                <label className="block text-slate-400 font-medium mb-1">Guest Email *</label>
-                <input
-                  type="email"
-                  required
-                  placeholder="alex@company.com"
-                  value={guestEmail}
-                  onChange={(e) => setGuestEmail(e.target.value)}
-                  className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
-                />
-              </div>
-            </div>
+            )}
 
-            <div>
-              <label className="block text-slate-400 font-medium mb-1">Phone Number (optional)</label>
-              <input
-                type="tel"
-                placeholder="+1 (555) 000-0000"
-                value={guestPhone}
-                onChange={(e) => setGuestPhone(e.target.value)}
-                className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-
-            {!initialProjectId && (
+            {!initialProjectId && !projectIdField?.isHidden && (
               <div>
-                <label className="block text-slate-400 font-medium mb-1">Link to Project ID (optional)</label>
+                <label className="block text-slate-400 font-medium mb-1" title={projectIdField?.tooltip}>
+                  {projectIdField?.label || 'Link to Project ID (optional)'}
+                </label>
                 <input
                   type="text"
-                  placeholder="e.g. prj-1"
+                  readOnly={projectIdField?.isReadOnly}
+                  placeholder={projectIdField?.placeholder || 'e.g. prj-1'}
                   value={projectId}
                   onChange={(e) => setProjectId(e.target.value)}
                   className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"
@@ -267,6 +315,12 @@ export const CreateBookingModal: React.FC<CreateBookingModalProps> = ({
                 className="w-full p-2 rounded-xl bg-slate-800/80 border border-slate-700 text-slate-200 focus:outline-none focus:border-indigo-500"
               />
             </div>
+            <ModuleCustomFieldsSection
+              module="bookings"
+              values={customFields}
+              onChange={setCustomFields}
+              compact
+            />
           </div>
 
           {/* Action Buttons */}

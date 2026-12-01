@@ -3,6 +3,7 @@ import { createRedisConnection } from '../config/redis.js';
 import { QUEUE_NAMES } from '../queues/index.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { broadcastToTenant } from '../socket.js';
+import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 import {
   InboundSocialPayload,
   SocialSentiment,
@@ -260,6 +261,12 @@ export async function processInboundSocialInteraction(
   } catch (socketErr: any) {
     console.warn('[SocialWorker Socket Warning]:', socketErr.message);
   }
+
+  // 5. Trigger custom Social Listening Workflows
+  dispatchModuleWorkflowEvent(tenantId, 'social', 'on_create', {
+    ...createdRecord,
+    entityId: createdRecord.id,
+  });
 
   return createdRecord as unknown as SocialInteractionModel;
 }

@@ -30,8 +30,8 @@
     "semantic_hash": "bc16118a10a4cf74427a5672170c4572"
   },
   "src/App.tsx": {
-    "mtime": 1795650381.4391575,
-    "ast_hash": "2eaaba56a0379886198a7059f0f67e69",
+    "mtime": 1796053535.6645882,
+    "ast_hash": "52efb786b737f03c01cd4cbe4702a80d",
     "semantic_hash": ""
   },
   "src/components/Header.tsx": {
@@ -40,19 +40,9 @@
     "semantic_hash": ""
   },
   "src/components/Sidebar.tsx": {
-    "mtime": 1795650384.7622342,
-    "ast_hash": "bf7c71b20557d04130efd7f7b75638b1",
+    "mtime": 1796052959.3421774,
+    "ast_hash": "2a05f360c946f67390d02af83667f47a",
     "semantic_hash": ""
-  },
-  "src/components/dashboard/KanbanBoard.tsx": {
-    "mtime": 1788961156.767789,
-    "ast_hash": "9e136ea70c44fa9d9bf64d26060b7920",
-    "semantic_hash": ""
-  },
-  "src/components/dashboard/TaskCard.tsx": {
-    "mtime": 1787747131.5444767,
-    "ast_hash": "5a3637e55ce6b33116d3d646bdc2579c",
-    "semantic_hash": "5a3637e55ce6b33116d3d646bdc2579c"
   },
   "src/context/AuthContext.tsx": {
     "mtime": 1795639285.7409172,
@@ -65,13 +55,13 @@
     "semantic_hash": ""
   },
   "src/main.tsx": {
-    "mtime": 1793035146.9109058,
-    "ast_hash": "6fbbbe9cd97515ac701466dac377b611",
+    "mtime": 1795732926.9966035,
+    "ast_hash": "3d608361d28346091b5ec59a851962ce",
     "semantic_hash": ""
   },
   "src/modules/settings/SettingsHub.tsx": {
-    "mtime": 1795544210.4661543,
-    "ast_hash": "c4918bfb15766826c959fe5ebe3ecb42",
+    "mtime": 1795733173.4226358,
+    "ast_hash": "930db5d14d15b3a5afd71a087d4e6087",
     "semantic_hash": ""
   },
   "src/modules/settings/SettingsLayout.tsx": {
@@ -80,8 +70,8 @@
     "semantic_hash": "f177a4db1499f2e30f180574243d4c54"
   },
   "src/modules/settings/access/ProfileMatrixTable.tsx": {
-    "mtime": 1795639293.5742831,
-    "ast_hash": "05ea56edcf111372d949f6ace8bf2b2e",
+    "mtime": 1796052977.7039175,
+    "ast_hash": "ac57ac89a2331ab04b0ea8599867c6b6",
     "semantic_hash": ""
   },
   "src/modules/settings/access/RoleHierarchyTree.tsx": {
@@ -95,18 +85,18 @@
     "semantic_hash": "cc8a0873a23fee7f8fa81cbf4ffadbde"
   },
   "src/modules/settings/automation/WorkflowBuilderModal.tsx": {
-    "mtime": 1791294600.3796275,
-    "ast_hash": "31ea01dcab23d74928e1f492fe5cc84b",
+    "mtime": 1795732944.5162356,
+    "ast_hash": "c50096be13aef9edd474e7eb20632290",
     "semantic_hash": ""
   },
   "src/modules/settings/automation/WorkflowListView.tsx": {
-    "mtime": 1795639295.6938343,
-    "ast_hash": "5931185ad0ee1ecbe5d49fc401accb28",
+    "mtime": 1795733188.9366968,
+    "ast_hash": "d3e03ee124f1dd1f66e3de483dd28341",
     "semantic_hash": ""
   },
   "src/modules/settings/communication/EmailTemplateEditor.tsx": {
-    "mtime": 1795639296.0147858,
-    "ast_hash": "42d27e643312d7c9f6e3b4e81cd66dcc",
+    "mtime": 1796052978.9292498,
+    "ast_hash": "399156dbb2dbd0b2408338b7867d77fb",
     "semantic_hash": ""
   },
   "src/modules/settings/communication/OutgoingEmailConfig.tsx": {
@@ -115,9 +105,9 @@
     "semantic_hash": "65c6f03ce4c5354ed1cf45fd614426bc"
   },
   "src/modules/settings/components/SettingsHeader.tsx": {
-    "mtime": 1787225017.0524423,
-    "ast_hash": "511ab3846205376b5ac57e7dcff7fce7",
-    "semantic_hash": "511ab3846205376b5ac57e7dcff7fce7"
+    "mtime": 1795733120.588068,
+    "ast_hash": "3ea8fe1cd986a629632382e856556e63",
+    "semantic_hash": ""
   },
   "src/modules/settings/components/SettingsSidebar.tsx": {
     "mtime": 1795544205.8900461,
@@ -125,48 +115,48 @@
     "semantic_hash": ""
   },
   "src/modules/settings/customization/AutoNumberingConfig.tsx": {
-    "mtime": 1787753642.1661148,
-    "ast_hash": "4811d57309dac93c94dbea0caca92e45",
-    "semantic_hash": "4811d57309dac93c94dbea0caca92e45"
+    "mtime": 1796052981.8011868,
+    "ast_hash": "518ef0031291c71a7d4bded6f60e167f",
+    "semantic_hash": ""
   },
   "src/modules/settings/customization/LayoutEditor.tsx": {
-    "mtime": 1795639296.2437994,
-    "ast_hash": "71c5afe8b57949a00f1c2f4e0623973f",
+    "mtime": 1796059187.1355383,
+    "ast_hash": "c753ae4ea754f9606675701d448eb928",
     "semantic_hash": ""
   },
   "src/modules/settings/customization/ModuleManagerView.tsx": {
-    "mtime": 1787753627.8054311,
-    "ast_hash": "98bdd2a64d3b523fa93dc10ab895a4fa",
-    "semantic_hash": "98bdd2a64d3b523fa93dc10ab895a4fa"
+    "mtime": 1796052984.9898179,
+    "ast_hash": "b016120645d49ed66b4d2894f3b456b2",
+    "semantic_hash": ""
   },
   "src/modules/settings/customization/PicklistEditorModal.tsx": {
-    "mtime": 1787753726.002839,
-    "ast_hash": "69c05b76f4b631ccab536579c4efefca",
-    "semantic_hash": "69c05b76f4b631ccab536579c4efefca"
+    "mtime": 1796059192.5949266,
+    "ast_hash": "6b23743c02dee225f1c292aa1f1d3e46",
+    "semantic_hash": ""
   },
   "src/modules/settings/views/AccessViews.tsx": {
-    "mtime": 1787753539.1067588,
-    "ast_hash": "5ab9dd1dcca0b87876ae86c8b98f9d42",
-    "semantic_hash": "5ab9dd1dcca0b87876ae86c8b98f9d42"
+    "mtime": 1795732951.9100716,
+    "ast_hash": "7258a904e794b483882e8914c2048d66",
+    "semantic_hash": ""
   },
   "src/modules/settings/views/AutomationViews.tsx": {
-    "mtime": 1787753582.8894145,
-    "ast_hash": "ba03207d4c588417b5e6da1b2799a102",
-    "semantic_hash": "ba03207d4c588417b5e6da1b2799a102"
+    "mtime": 1795733439.682281,
+    "ast_hash": "e263064c0d9fab2bf0391bf565619a75",
+    "semantic_hash": ""
   },
   "src/modules/settings/views/CommunicationViews.tsx": {
-    "mtime": 1787753561.8608637,
-    "ast_hash": "6059a7908821a7c473f472781b4611ce",
-    "semantic_hash": "6059a7908821a7c473f472781b4611ce"
+    "mtime": 1795733185.1981921,
+    "ast_hash": "d5b7dbacfdb9b4ef5eda16a00fb945f9",
+    "semantic_hash": ""
   },
   "src/modules/settings/views/CustomizationViews.tsx": {
-    "mtime": 1787753611.3031466,
-    "ast_hash": "8f772210438e6d2fef513f53c44204bf",
-    "semantic_hash": "8f772210438e6d2fef513f53c44204bf"
+    "mtime": 1796059193.9498067,
+    "ast_hash": "81f127858423b4671f3246606c590f25",
+    "semantic_hash": ""
   },
   "src/modules/settings/views/SystemViews.tsx": {
-    "mtime": 1793035271.9841468,
-    "ast_hash": "e60a932bc314e2d97bbb27d3f7aec2e6",
+    "mtime": 1795733187.6116557,
+    "ast_hash": "bf5976682aaf558c4f1ae1ac9b8e6777",
     "semantic_hash": ""
   },
   "src/pages/DashboardPage.tsx": {
@@ -180,24 +170,24 @@
     "semantic_hash": "5271ebd4ee329e33733ca99cb9787c87"
   },
   "src/pages/ProjectsPage.tsx": {
-    "mtime": 1792152319.0982442,
-    "ast_hash": "bf23dca8784fd1c61d2082be21de2df0",
+    "mtime": 1795877105.5092661,
+    "ast_hash": "345713ce40e5c14e9077e5b189601808",
     "semantic_hash": ""
   },
   "src/routes/settingsRoutes.tsx": {
-    "mtime": 1795544201.4680507,
-    "ast_hash": "773649d7977478e3218297229b597b61",
+    "mtime": 1795732962.0000246,
+    "ast_hash": "a61b2729865322c1080537ae4e0cac02",
     "semantic_hash": ""
   },
   "src/types/index.ts": {
-    "mtime": 1795645654.665411,
-    "ast_hash": "c837edc27f338328851a412b12711fb5",
+    "mtime": 1795732964.4879098,
+    "ast_hash": "77cc9c897df19cf2b840bb480534397b",
     "semantic_hash": ""
   },
   "src/types/settings.ts": {
-    "mtime": 1788273841.0416105,
-    "ast_hash": "eafa4282f5b6f5068307ec8074d2ca2e",
-    "semantic_hash": "eafa4282f5b6f5068307ec8074d2ca2e"
+    "mtime": 1796052997.1135135,
+    "ast_hash": "f3e840d7dc6cc92cd6ac8cf160fea832",
+    "semantic_hash": ""
   },
   "src/vite-env.d.ts": {
     "mtime": 1787000599.6156278,
@@ -255,8 +245,8 @@
     "semantic_hash": ""
   },
   "server/src/app.ts": {
-    "mtime": 1795543732.2066338,
-    "ast_hash": "36b4962b33584a8288e68a0efb7222d6",
+    "mtime": 1795875053.9912443,
+    "ast_hash": "fce7573101209ce00c4d33eb009805af",
     "semantic_hash": ""
   },
   "server/src/config/db.ts": {
@@ -270,13 +260,13 @@
     "semantic_hash": ""
   },
   "server/src/controllers/catalogController.ts": {
-    "mtime": 1795650347.2212853,
-    "ast_hash": "29da9a6fd272ff1e468a4854477c85ad",
+    "mtime": 1795732911.592322,
+    "ast_hash": "9f9b5aaeffe0c1b7725f393af1b86caf",
     "semantic_hash": ""
   },
   "server/src/controllers/crmController.ts": {
-    "mtime": 1795539701.5151987,
-    "ast_hash": "711cbb17bbfc3e114f86e726645513a1",
+    "mtime": 1795732914.1556861,
+    "ast_hash": "77029f741fea16dc435af90e05782974",
     "semantic_hash": ""
   },
   "server/src/controllers/cronController.ts": {
@@ -290,8 +280,8 @@
     "semantic_hash": ""
   },
   "server/src/controllers/projectController.ts": {
-    "mtime": 1795543746.8514614,
-    "ast_hash": "7ad30c4a99a2fb10825f3fdbae87a3f1",
+    "mtime": 1795732915.291685,
+    "ast_hash": "9a727fa1ad81486772561c49f62fd9c4",
     "semantic_hash": ""
   },
   "server/src/index.ts": {
@@ -330,8 +320,8 @@
     "semantic_hash": ""
   },
   "server/src/routes/projectRoutes.ts": {
-    "mtime": 1791305431.0024562,
-    "ast_hash": "1a19af2b8e384f7c7d4872cf9116a195",
+    "mtime": 1795876724.1513898,
+    "ast_hash": "b2299365153d7d98eacd1ff799746af2",
     "semantic_hash": ""
   },
   "server/src/server.ts": {
@@ -349,24 +339,14 @@
     "ast_hash": "154d356d8fcfb987cd59882476d112ed",
     "semantic_hash": ""
   },
-  "src/hooks/useTasks.ts": {
-    "mtime": 1787440391.486652,
-    "ast_hash": "c5cc78492ec6646bc533e1ba7f6677b2",
-    "semantic_hash": "c5cc78492ec6646bc533e1ba7f6677b2"
-  },
   "src/modules/catalog/CatalogListView.tsx": {
     "mtime": 1795650389.9432964,
     "ast_hash": "16ed4bc04df776948b98aa009b8efda6",
     "semantic_hash": ""
   },
-  "src/modules/catalog/PriceBookManager.tsx": {
-    "mtime": 1793036210.0914826,
-    "ast_hash": "397d18b30b725af13e3b46679a4c3d12",
-    "semantic_hash": ""
-  },
   "src/modules/catalog/ProductModal.tsx": {
-    "mtime": 1793036135.0718372,
-    "ast_hash": "3b1322f1a5de379dc0c592fb71639086",
+    "mtime": 1796055750.109609,
+    "ast_hash": "f207cd26d5796876d192222d439fb320",
     "semantic_hash": ""
   },
   "src/modules/catalog/hooks/useCatalog.ts": {
@@ -375,13 +355,8 @@
     "semantic_hash": ""
   },
   "src/modules/catalog/lineItems/LineItemEditor.tsx": {
-    "mtime": 1795655389.7113097,
-    "ast_hash": "afeeeea1a61ce5fd6e55537f0b24a457",
-    "semantic_hash": ""
-  },
-  "src/modules/catalog/lineItems/QuoteToProjectModal.tsx": {
-    "mtime": 1793036421.1429806,
-    "ast_hash": "b576ebd7b79504bd99162aa5069899b6",
+    "mtime": 1795732931.2076218,
+    "ast_hash": "c61699840da4fb30e05ca053a38cf548",
     "semantic_hash": ""
   },
   "src/modules/crm/components/ConvertLeadModal.tsx": {
@@ -435,23 +410,23 @@
     "semantic_hash": ""
   },
   "src/modules/crm/pages/EntityDetailView.tsx": {
-    "mtime": 1795727797.987772,
-    "ast_hash": "723a7a8e30cee028d82ae64873c17f94",
+    "mtime": 1796055750.5229292,
+    "ast_hash": "af95d7e9dc08b17ce8a807b544352d9c",
     "semantic_hash": ""
   },
   "src/modules/crm/pages/EntityEditView.tsx": {
-    "mtime": 1795727798.5111797,
-    "ast_hash": "8d481702581cc3ce46173995808cb33f",
+    "mtime": 1796055751.0792983,
+    "ast_hash": "62361ad084d036ef6c1b012198dfc074",
     "semantic_hash": ""
   },
   "src/modules/crm/pages/EntityListView.tsx": {
-    "mtime": 1795727798.9592397,
-    "ast_hash": "a44d47c0f7b8b8ee0a020e9934f12445",
+    "mtime": 1796055751.3682268,
+    "ast_hash": "f1834c87392df5405303f37a59abe644",
     "semantic_hash": ""
   },
   "src/modules/crm/utils/moduleLayouts.ts": {
-    "mtime": 1795727799.5102851,
-    "ast_hash": "1b5f3bb11c51dcb9d2f0a229473d52f5",
+    "mtime": 1796052971.7015095,
+    "ast_hash": "f24885ba4c9fd1c52999feaf6da122a6",
     "semantic_hash": ""
   },
   "src/routes/catalogRoutes.tsx": {
@@ -535,18 +510,18 @@
     "semantic_hash": ""
   },
   "server/src/queues/index.ts": {
-    "mtime": 1795542366.7560105,
-    "ast_hash": "572794c5eab2e433f12723d9ee417755",
+    "mtime": 1795874942.7046237,
+    "ast_hash": "b74fbec3c9f8048fe5f70ec32b0161a7",
     "semantic_hash": ""
   },
   "server/src/services/dealService.ts": {
-    "mtime": 1787742006.032056,
-    "ast_hash": "83732c7b62b1778eb0106069a7fb6472",
-    "semantic_hash": "83732c7b62b1778eb0106069a7fb6472"
+    "mtime": 1795732920.2240674,
+    "ast_hash": "8137b5d38dcb20fb41fedd6660d39f1f",
+    "semantic_hash": ""
   },
   "server/src/services/taskService.ts": {
-    "mtime": 1788871984.3174746,
-    "ast_hash": "e3c98dea4a869e23a1e9b579fde57ae0",
+    "mtime": 1795732920.9540622,
+    "ast_hash": "0daf4cc3e93733b0b00341be8437e127",
     "semantic_hash": ""
   },
   "server/src/utils/tenantTx.ts": {
@@ -565,13 +540,13 @@
     "semantic_hash": "a32c6959d013e6269534b4da413fef82"
   },
   "server/src/workers/index.ts": {
-    "mtime": 1795541200.2218676,
-    "ast_hash": "838e4e83a3a94b4c92c99f92295ae625",
+    "mtime": 1795875058.691374,
+    "ast_hash": "3077f2476dbd7034ec5b45f3c726db4a",
     "semantic_hash": ""
   },
   "server/src/workers/workflowWorker.ts": {
-    "mtime": 1793036703.3753088,
-    "ast_hash": "c3181fa80cca5a807b1c2188da859ab7",
+    "mtime": 1795732922.4885654,
+    "ast_hash": "361bf9e6d6aa5e0d9cdbd52d5d282b04",
     "semantic_hash": ""
   },
   "scripts/test-phase3-api-socket-mcp.js": {
@@ -585,8 +560,8 @@
     "semantic_hash": "fbd1debb7b3bfeb655a4da326fd8e887"
   },
   "server/src/controllers/settingsController.ts": {
-    "mtime": 1793361276.832468,
-    "ast_hash": "7d3145115afe1aded50b9540547b0775",
+    "mtime": 1796055748.883719,
+    "ast_hash": "c5200b79aecbdd062193052fe3a7b52c",
     "semantic_hash": ""
   },
   "server/src/mcp/crmTools.ts": {
@@ -600,8 +575,8 @@
     "semantic_hash": ""
   },
   "server/src/routes/settingsRoutes.ts": {
-    "mtime": 1792413851.0868,
-    "ast_hash": "83bb338e649a75ef22feaa4cac6ab82c",
+    "mtime": 1795732918.1648567,
+    "ast_hash": "4d8ae917a6663a1999c1a1612ae25f6d",
     "semantic_hash": ""
   },
   "server/src/socket.ts": {
@@ -665,8 +640,8 @@
     "semantic_hash": ""
   },
   "scripts/test-workflow-dag-engine.js": {
-    "mtime": 1791295101.1279848,
-    "ast_hash": "529d3cc4817dfe08422987e89994a323",
+    "mtime": 1795876993.2415738,
+    "ast_hash": "60b79a98528efb8ccc12dec6138da3a2",
     "semantic_hash": ""
   },
   "server/src/controllers/hierarchyController.ts": {
@@ -675,8 +650,8 @@
     "semantic_hash": ""
   },
   "server/src/controllers/projectManagementController.ts": {
-    "mtime": 1795544280.7306807,
-    "ast_hash": "4cbaab6e1b1c2f7bcd576a38dbcddc71",
+    "mtime": 1795732915.9170394,
+    "ast_hash": "1cdd3bea914a04243ff2d300f3f95e44",
     "semantic_hash": ""
   },
   "server/src/routes/hierarchyRoutes.ts": {
@@ -685,94 +660,39 @@
     "semantic_hash": ""
   },
   "server/src/routes/projectManagementRoutes.ts": {
-    "mtime": 1795543736.513985,
-    "ast_hash": "61420f59f034df170d55df6374d8eaa0",
+    "mtime": 1795732917.4034739,
+    "ast_hash": "26557d34b98814a27194b904f746109b",
     "semantic_hash": ""
   },
   "server/src/workflows/evaluator.ts": {
-    "mtime": 1788273852.0823452,
-    "ast_hash": "6f058ab7440bdf55adeea17ad3034754",
-    "semantic_hash": "6f058ab7440bdf55adeea17ad3034754"
+    "mtime": 1795731089.527822,
+    "ast_hash": "066a5135987e9829d994936d41a3a625",
+    "semantic_hash": ""
   },
   "server/src/workflows/workflowRunner.ts": {
-    "mtime": 1791295180.0773232,
-    "ast_hash": "7553dbf4d3e322fab50be1ca7d136077",
-    "semantic_hash": ""
-  },
-  "src/components/tasks/AdvancedRecurrenceModal.tsx": {
-    "mtime": 1788363816.887192,
-    "ast_hash": "7fd0083f975983c7bd09f44f4b96a04d",
-    "semantic_hash": "7fd0083f975983c7bd09f44f4b96a04d"
-  },
-  "src/components/tasks/CustomFieldsPanel.tsx": {
-    "mtime": 1793036480.6687708,
-    "ast_hash": "3d84a8f3960b0a7ef64f176131983118",
-    "semantic_hash": ""
-  },
-  "src/components/tasks/MultiAssigneeSelector.tsx": {
-    "mtime": 1795639285.4215925,
-    "ast_hash": "fcda4e3538fdbd609c68dac9de400427",
-    "semantic_hash": ""
-  },
-  "src/components/tasks/TaskDependenciesPanel.tsx": {
-    "mtime": 1788363838.3140073,
-    "ast_hash": "e77c0880f40419a7683c00d3b08749db",
-    "semantic_hash": "e77c0880f40419a7683c00d3b08749db"
-  },
-  "src/components/views/TaskCalendarView.tsx": {
-    "mtime": 1795544283.626403,
-    "ast_hash": "83f749f73a63d8465aeebc5576426e04",
-    "semantic_hash": ""
-  },
-  "src/components/views/TaskListView.tsx": {
-    "mtime": 1788872551.6669252,
-    "ast_hash": "baec8581b365700f30dacfc32b33879d",
-    "semantic_hash": ""
-  },
-  "src/components/views/TaskMindMapView.tsx": {
-    "mtime": 1788364379.9426715,
-    "ast_hash": "953c0d70889d446f83e2cdb2fe1a9863",
-    "semantic_hash": "953c0d70889d446f83e2cdb2fe1a9863"
-  },
-  "src/components/views/TaskWorkloadView.tsx": {
-    "mtime": 1795544285.332314,
-    "ast_hash": "79cfc2275adf8aff3b6973ad0619c366",
-    "semantic_hash": ""
-  },
-  "src/components/views/UniversalViewBar.tsx": {
-    "mtime": 1791325397.2828739,
-    "ast_hash": "b5ea458a7686fb2b97ee2d56e379cca7",
-    "semantic_hash": ""
-  },
-  "src/context/HierarchyContext.tsx": {
-    "mtime": 1788872076.2372897,
-    "ast_hash": "c64a3710aaaf6b4ba658fda3089d4716",
+    "mtime": 1795876756.0289197,
+    "ast_hash": "ee0322c097f1ccc50db9edb3d86a155c",
     "semantic_hash": ""
   },
   "src/modules/projects/index.ts": {
-    "mtime": 1795543994.6598861,
-    "ast_hash": "f8f1ad0ba6594961f4d5e78eb8bd0903",
+    "mtime": 1795876900.7342453,
+    "ast_hash": "285da1f24c56c7456bb398adc339c976",
     "semantic_hash": ""
   },
-  "src/modules/settings/workflow-builder/LinearRuleBuilder.tsx": {
-    "mtime": 1788273921.1473298,
-    "ast_hash": "94db76244031f3d1073bb6c62ec3b144",
-    "semantic_hash": "94db76244031f3d1073bb6c62ec3b144"
-  },
   "src/modules/settings/workflow-builder/NodeConfigDrawer.tsx": {
-    "mtime": 1788273907.0990586,
-    "ast_hash": "e80e987d4b5dcb55b7d01c7c54ddab22",
-    "semantic_hash": "e80e987d4b5dcb55b7d01c7c54ddab22"
+    "mtime": 1796052990.0191793,
+    "ast_hash": "63a2ce6f8bdbf5dbc533522626c21335",
+    "semantic_hash": ""
   },
   "src/modules/settings/workflow-builder/WorkflowCanvas.tsx": {
-    "mtime": 1788277540.8545258,
-    "ast_hash": "319a0f7eb31dbd3bf0d37530b131dbf2",
-    "semantic_hash": "319a0f7eb31dbd3bf0d37530b131dbf2"
+    "mtime": 1795876966.2030084,
+    "ast_hash": "a46bc74a78930bf4f2bace3c5f19e0ca",
+    "semantic_hash": ""
   },
   "src/modules/settings/workflow-builder/nodes/ActionNode.tsx": {
-    "mtime": 1788277505.6185837,
-    "ast_hash": "50c99aac229d951077e12a28249637bc",
-    "semantic_hash": "50c99aac229d951077e12a28249637bc"
+    "mtime": 1795877103.8912122,
+    "ast_hash": "8f0ff3946fc95b271a3c889214950680",
+    "semantic_hash": ""
   },
   "src/modules/settings/workflow-builder/nodes/ConditionNode.tsx": {
     "mtime": 1788277512.8462398,
@@ -785,9 +705,9 @@
     "semantic_hash": "bdeb820b86fc45c48d4d99a6d44d39c4"
   },
   "src/modules/settings/workflow-builder/nodes/TriggerNode.tsx": {
-    "mtime": 1788277527.4430323,
-    "ast_hash": "355dc01b9ffc34d43752d37115ec1568",
-    "semantic_hash": "355dc01b9ffc34d43752d37115ec1568"
+    "mtime": 1795732958.1393256,
+    "ast_hash": "2d8328f8d30cdfe9e5e552d1f0d114c3",
+    "semantic_hash": ""
   },
   "src/pages/LoginPage.tsx": {
     "mtime": 1795639297.733114,
@@ -804,50 +724,25 @@
     "ast_hash": "5ebf16c6e572172e142de57e31da0f21",
     "semantic_hash": ""
   },
-  "src/services/hierarchyService.ts": {
-    "mtime": 1791407441.8801665,
-    "ast_hash": "ee1b92daf93896aab4fedbb092aa3f00",
-    "semantic_hash": ""
-  },
   "src/services/projectManagementService.ts": {
     "mtime": 1791407474.419037,
     "ast_hash": "96ba1603bf584cd0945caab567820934",
     "semantic_hash": ""
-  },
-  "src/types/hierarchy.ts": {
-    "mtime": 1788362625.5358312,
-    "ast_hash": "837cec00cf481427314cf3e9fbb32f16",
-    "semantic_hash": "837cec00cf481427314cf3e9fbb32f16"
   },
   "src/types/projectManagement.ts": {
     "mtime": 1788270469.3906696,
     "ast_hash": "fb337b1728539be8a6766472b11a3605",
     "semantic_hash": "fb337b1728539be8a6766472b11a3605"
   },
-  "src/types/taskEngine.ts": {
-    "mtime": 1788363699.248425,
-    "ast_hash": "a0fefcff789747b53010c1f1085deaa0",
-    "semantic_hash": "a0fefcff789747b53010c1f1085deaa0"
-  },
-  "src/types/views.ts": {
-    "mtime": 1791325358.3378928,
-    "ast_hash": "b2128df55a3e1e942ebcb651a41986b3",
-    "semantic_hash": ""
-  },
   "src/types/workflow.ts": {
-    "mtime": 1791294568.1682618,
-    "ast_hash": "30c0ee06136b421374791b1d9891e004",
+    "mtime": 1795876764.5504234,
+    "ast_hash": "3f61840b6df340304aad1a6daeed6f60",
     "semantic_hash": ""
   },
   "src/types/xyflow-react.d.ts": {
     "mtime": 1788277670.267731,
     "ast_hash": "ed70517873ed632e2de355962660e03b",
     "semantic_hash": "ed70517873ed632e2de355962660e03b"
-  },
-  "src/utils/viewProjectionEngine.ts": {
-    "mtime": 1788364889.3898768,
-    "ast_hash": "7d3afe7f72add993cc3ba06792421913",
-    "semantic_hash": "7d3afe7f72add993cc3ba06792421913"
   },
   "server/scripts/audit-crm-workflows.ts": {
     "mtime": 1788470638.8867307,
@@ -862,11 +757,6 @@
   "server/scripts/testTaskHierarchyEngine.ts": {
     "mtime": 1788872643.2917862,
     "ast_hash": "a5b84728b5d98c8799a42c9722f49072",
-    "semantic_hash": ""
-  },
-  "src/components/dashboard/CreateTaskModal.tsx": {
-    "mtime": 1788873636.815708,
-    "ast_hash": "0cdb89cc224d6d925ea54420d382a2e1",
     "semantic_hash": ""
   },
   "server/src/controllers/aecProjectController.ts": {
@@ -890,8 +780,8 @@
     "semantic_hash": ""
   },
   "src/modules/projects/ProjectWorkspace.tsx": {
-    "mtime": 1795655391.0285752,
-    "ast_hash": "66f13234d5f6d13eb8d5e45addd25827",
+    "mtime": 1795877096.043679,
+    "ast_hash": "6fc1299e7e4206c0a4f9440e62a7c436",
     "semantic_hash": ""
   },
   "server/scripts/seed-testing-logins.ts": {
@@ -900,8 +790,8 @@
     "semantic_hash": ""
   },
   "server/src/controllers/formController.ts": {
-    "mtime": 1795639387.016314,
-    "ast_hash": "863309f7c2b2c5142711bb05065e7b71",
+    "mtime": 1795732914.5832968,
+    "ast_hash": "c6291555b2928950b7cfd6c5668036ac",
     "semantic_hash": ""
   },
   "server/src/routes/formRoutes.ts": {
@@ -910,8 +800,8 @@
     "semantic_hash": ""
   },
   "server/src/services/formRoutingService.ts": {
-    "mtime": 1791813261.9124837,
-    "ast_hash": "528c911f990f03803405e813f98b8607",
+    "mtime": 1795732920.8949845,
+    "ast_hash": "8b5661dd73cd3be82df2cc3f43931c71",
     "semantic_hash": ""
   },
   "server/src/utils/formConditionalEngine.ts": {
@@ -925,8 +815,8 @@
     "semantic_hash": ""
   },
   "src/modules/projects/components/CreateTaskModal.tsx": {
-    "mtime": 1792156390.0095396,
-    "ast_hash": "b4f9b0d352091a0e6b5d80280255e7f8",
+    "mtime": 1796055752.1406572,
+    "ast_hash": "6106b8b7630a4391910a17e7fa8cf2c8",
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectBoard.tsx": {
@@ -940,8 +830,8 @@
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectOverview.tsx": {
-    "mtime": 1792152348.7361128,
-    "ast_hash": "23c64d08763918f6f1fdc82cd96a620c",
+    "mtime": 1796055408.1251717,
+    "ast_hash": "56280928c4125ba26b13096873a387a2",
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectTaskList.tsx": {
@@ -950,18 +840,18 @@
     "semantic_hash": ""
   },
   "src/modules/projects/components/TaskDetailModal.tsx": {
-    "mtime": 1792156690.861241,
-    "ast_hash": "1ceeab020ee6b46d3888a34e4205150a",
+    "mtime": 1795733175.0036361,
+    "ast_hash": "c5b176ee0933d9dd110841e10f821bc3",
     "semantic_hash": ""
   },
   "src/modules/projects/services/projectService.ts": {
-    "mtime": 1795543992.550046,
-    "ast_hash": "11765bdebdfc098c89621c732e3f5547",
+    "mtime": 1795877101.3740203,
+    "ast_hash": "93b21fc3112b4baec4041a119e5006df",
     "semantic_hash": ""
   },
   "src/modules/projects/types.ts": {
-    "mtime": 1795543990.3513224,
-    "ast_hash": "3bfec2ea9bf9d0dcc27f7f8fc9cea315",
+    "mtime": 1795876892.8383772,
+    "ast_hash": "982632b029b33369511eb9fa659dd80f",
     "semantic_hash": ""
   },
   "src/modules/settings/forms/FormSubmissionsModal.tsx": {
@@ -1020,8 +910,8 @@
     "semantic_hash": ""
   },
   "server/src/controllers/bookingController.ts": {
-    "mtime": 1793361274.2011,
-    "ast_hash": "6d4b15ee9d579ae1860b4ec3f625073e",
+    "mtime": 1795732910.7784152,
+    "ast_hash": "3b5fdcf2cf71c8a14d42a720a32fb2ab",
     "semantic_hash": ""
   },
   "server/src/routes/bookingRoutes.ts": {
@@ -1030,8 +920,8 @@
     "semantic_hash": ""
   },
   "server/src/routes/socialRoutes.ts": {
-    "mtime": 1793361277.6289017,
-    "ast_hash": "70acf2109d160d08ab30c2de86983f59",
+    "mtime": 1795732919.0651624,
+    "ast_hash": "9c536683b4aa54f62387c7c6155c9696",
     "semantic_hash": ""
   },
   "server/src/services/bookingSlotService.ts": {
@@ -1055,8 +945,8 @@
     "semantic_hash": ""
   },
   "server/src/workers/socialWorker.ts": {
-    "mtime": 1792408624.0196092,
-    "ast_hash": "62ecad1a0bbe8aa40018e119e62d3c70",
+    "mtime": 1795731408.8890524,
+    "ast_hash": "19d1eb9c37944570eb4138f6a04c49f2",
     "semantic_hash": ""
   },
   "src/modules/scheduler/components/AvailabilitySettings.tsx": {
@@ -1065,8 +955,8 @@
     "semantic_hash": ""
   },
   "src/modules/scheduler/components/BookingDetailModal.tsx": {
-    "mtime": 1793029292.902367,
-    "ast_hash": "00d500ab11204611ec4386a2089450b2",
+    "mtime": 1796055405.0258234,
+    "ast_hash": "41fc4fff4641deaf798a844e1df4ce4e",
     "semantic_hash": ""
   },
   "src/modules/scheduler/components/BookingTypeManager.tsx": {
@@ -1090,8 +980,8 @@
     "semantic_hash": ""
   },
   "src/modules/scheduler/components/CreateBookingModal.tsx": {
-    "mtime": 1793029473.802928,
-    "ast_hash": "e016fd764b0af5b6d0e102a77b2185c4",
+    "mtime": 1796055752.5957727,
+    "ast_hash": "5f02c645805bec0011c9a8ef4118c5fb",
     "semantic_hash": ""
   },
   "src/modules/scheduler/pages/SchedulerPage.tsx": {
@@ -1125,8 +1015,8 @@
     "semantic_hash": ""
   },
   "src/modules/social/components/SocialListeningHub.tsx": {
-    "mtime": 1795639364.3446727,
-    "ast_hash": "7169426b39beae29e6e2141028f13351",
+    "mtime": 1795732960.4555607,
+    "ast_hash": "dbc6af32dcf455c82f97c073b7aae42e",
     "semantic_hash": ""
   },
   "src/modules/social/hooks/useSocialStream.ts": {
@@ -1349,21 +1239,6 @@
     "ast_hash": "9b7312f3c5a5a78e7f5befd732e88910",
     "semantic_hash": ""
   },
-  "src/modules/portal/ClientPortalInvoicesPage.tsx": {
-    "mtime": 1795639292.9033158,
-    "ast_hash": "171a3a202580e9d17e8596686eff5a7d",
-    "semantic_hash": ""
-  },
-  "src/modules/portal/InvoicePaymentModal.tsx": {
-    "mtime": 1795541215.4909718,
-    "ast_hash": "0df6a5e800240d2fd4641f3745b84ceb",
-    "semantic_hash": ""
-  },
-  "src/modules/portal/index.ts": {
-    "mtime": 1795541219.3967645,
-    "ast_hash": "cc77fdc6977a5e71ab3603244709d85c",
-    "semantic_hash": ""
-  },
   "server/prisma/migrations/20261124194000_add_accounting_connections/migration.sql": {
     "mtime": 1795541864.989366,
     "ast_hash": "9b0e2cc696cc4b5915da63e8b21eddfb",
@@ -1490,8 +1365,8 @@
     "semantic_hash": ""
   },
   "src/modules/catalog/invoices/InvoiceSystemView.tsx": {
-    "mtime": 1795655388.2298076,
-    "ast_hash": "d45f47165363405561a5345799e01494",
+    "mtime": 1795732930.0251203,
+    "ast_hash": "c3e98823e19197dfa92a0700be752f7e",
     "semantic_hash": ""
   },
   "src/modules/catalog/invoices/RecordPaymentModal.tsx": {
@@ -1517,6 +1392,96 @@
   "src/modules/crm/utils/customerSegment.ts": {
     "mtime": 1795727250.7052653,
     "ast_hash": "2bcf839ee9df28cf02f0963485a29544",
+    "semantic_hash": ""
+  },
+  "server/src/services/customizationService.ts": {
+    "mtime": 1796055749.3204422,
+    "ast_hash": "e27402d1a37913b8102db01f92954fcb",
+    "semantic_hash": ""
+  },
+  "src/components/common/ModuleCustomFieldsSection.tsx": {
+    "mtime": 1796052961.4519083,
+    "ast_hash": "13e2ecbc7f698033fbbade349eb3c0e0",
+    "semantic_hash": ""
+  },
+  "src/config/moduleRegistry.ts": {
+    "mtime": 1796052961.8155425,
+    "ast_hash": "aef7b1896886499cd64deeeb1fe7b4a8",
+    "semantic_hash": ""
+  },
+  "src/context/SettingsContext.tsx": {
+    "mtime": 1796055749.789509,
+    "ast_hash": "1c1cd3a86de7f314de3fc45b3ef397f2",
+    "semantic_hash": ""
+  },
+  "server/prisma/migrations/20261128160500_add_ecommerce_sync_module/migration.sql": {
+    "mtime": 1795874722.14673,
+    "ast_hash": "c4eb768ec458018beb18ecdde21d91cd",
+    "semantic_hash": ""
+  },
+  "server/src/modules/ecommerce/adapters/EcommercePlatformAdapter.ts": {
+    "mtime": 1795874692.9853039,
+    "ast_hash": "6f71b71bc250ec248f9c402e5d31c43f",
+    "semantic_hash": ""
+  },
+  "server/src/modules/ecommerce/adapters/ShopifyAdapter.ts": {
+    "mtime": 1795874694.3407316,
+    "ast_hash": "9890af64aa2acba7b5977fb8c22f67bc",
+    "semantic_hash": ""
+  },
+  "server/src/modules/ecommerce/adapters/WooCommerceAdapter.ts": {
+    "mtime": 1795874696.0332353,
+    "ast_hash": "1366fb4a58e9bdf5172c4221bed9d634",
+    "semantic_hash": ""
+  },
+  "server/src/modules/ecommerce/adapters/index.ts": {
+    "mtime": 1795874697.5434139,
+    "ast_hash": "f6b5d722c39df23d89b14c6b1275094e",
+    "semantic_hash": ""
+  },
+  "server/src/modules/ecommerce/ecommerceCrypto.ts": {
+    "mtime": 1795874691.6373386,
+    "ast_hash": "c2cff08b6a6bbc46f03914d99781812d",
+    "semantic_hash": ""
+  },
+  "server/src/modules/ecommerce/index.ts": {
+    "mtime": 1795874699.1603253,
+    "ast_hash": "f9afe07a8c79ff6a4e33e4ec1e97b624",
+    "semantic_hash": ""
+  },
+  "server/src/routes/ecommerceWebhookRoutes.ts": {
+    "mtime": 1795875047.2530189,
+    "ast_hash": "df2263fff51fb3ab7aac4e55201b9ce6",
+    "semantic_hash": ""
+  },
+  "server/src/workers/ecommerceSyncWorker.ts": {
+    "mtime": 1795875048.816371,
+    "ast_hash": "7aa6d4c0ca91be4fdf7f5204e29f345c",
+    "semantic_hash": ""
+  },
+  "server/tests/ecommerceSync.test.ts": {
+    "mtime": 1795875105.0314782,
+    "ast_hash": "920ce58aa0c88839d36d7c8aaf1a0ed4",
+    "semantic_hash": ""
+  },
+  "server/src/controllers/projectTemplateController.ts": {
+    "mtime": 1795876722.3314154,
+    "ast_hash": "b000e72262a283b236c128bb7569c120",
+    "semantic_hash": ""
+  },
+  "server/src/services/projectTemplateService.ts": {
+    "mtime": 1795876720.9882715,
+    "ast_hash": "b34f2344a388264f66dcaddbf4caf3e6",
+    "semantic_hash": ""
+  },
+  "src/modules/projects/components/ProjectTemplateEditorModal.tsx": {
+    "mtime": 1795876897.079634,
+    "ast_hash": "43822ec90d6cbc65405c1fe88b58bd76",
+    "semantic_hash": ""
+  },
+  "src/modules/projects/components/ProjectTemplatesSection.tsx": {
+    "mtime": 1795876898.9958444,
+    "ast_hash": "3f719fa8c2cba630f9fbde023e0e260c",
     "semantic_hash": ""
   }
 }

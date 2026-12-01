@@ -5,6 +5,11 @@ import { broadcastToTenant } from '../socket.js';
 import { processInboundSocialInteraction } from '../workers/socialWorker.js';
 import { queueSocialInteraction } from '../queues/index.js';
 import {
+  saveEntityCustomFields,
+  hydrateEntitiesCustomFields,
+} from '../services/customizationService.js';
+import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
+import {
   EscalateTaskPayload,
   LinkContactPayload,
   OutboundReplyPayload,
@@ -111,8 +116,10 @@ socialRouter.get('/interactions', async (req: Request, res: Response) => {
       }),
     ]);
 
+    const hydratedItems = await hydrateEntitiesCustomFields(tenantId, 'social', items);
+
     res.json({
-      data: items,
+      data: hydratedItems,
       total,
       page: pageNum,
       limit: takeNum,
@@ -150,11 +157,80 @@ socialRouter.get('/interactions/:id', async (req: Request, res: Response) => {
       return;
     }
 
-    res.json(interaction);
+    const [hydrated] = await hydrateEntitiesCustomFields(tenantId!, 'social', [interaction]);
+    res.json(hydrated);
   } catch (err: any) {
     console.error('[SocialRoutes Error] GET /interactions/:id failed:', err);
     res.status(500).json({
       error: 'Failed to fetch interaction',
+      ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
+    });
+  }
+});
+
+// ============================================================================
+// 2b. PUT /interactions/:id: Update triage status, urgency & custom fields
+// ============================================================================
+socialRouter.put('/interactions/:id', async (req: Request, res: Response) => {
+  try {
+    const tenantId = req.user?.tenantId;
+    const userId = req.user?.userId;
+    const { id } = req.params;
+    const { status, urgency, sentiment, intent, customFields } = req.body;
+
+    if (!tenantId) {
+      res.status(401).json({ error: 'Tenant context required.' });
+      return;
+    }
+
+    const existing = await prisma.socialInteraction.findFirst({ where: { id, tenantId } });
+    if (!existing) {
+      res.status(404).json({ error: 'Social interaction not found.' });
+      return;
+    }
+
+    const updated = await prisma.socialInteraction.update({
+      where: { id },
+      data: {
+        ...(status ? { status } : {}),
+        ...(urgency ? { urgency } : {}),
+        ...(sentiment ? { sentiment } : {}),
+        ...(intent ? { intent } : {}),
+        updatedAt: new Date(),
+      },
+      include: {
+        rule: true,
+        escalatedTask: true,
+        linkedContact: true,
+        linkedAccount: true,
+      },
+    });
+
+    if (customFields && typeof customFields === 'object') {
+      await saveEntityCustomFields(tenantId, 'social', id, customFields, userId);
+    }
+
+    const [hydrated] = await hydrateEntitiesCustomFields(tenantId, 'social', [updated]);
+    broadcastToTenant(tenantId, 'social:interaction_updated', hydrated);
+
+    dispatchModuleWorkflowEvent(
+      tenantId,
+      'social',
+      status && status !== existing.status ? 'on_stage_change' : 'on_update',
+      {
+        ...hydrated,
+        entityId: id,
+        previousStage: existing.status,
+        newStage: updated.status,
+        userId,
+      }
+    );
+
+    res.json(hydrated);
+  } catch (err: any) {
+    console.error('[SocialRoutes Error] PUT /interactions/:id failed:', err);
+    res.status(500).json({
+      error: 'Failed to update social interaction',
       ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
     });
   }
@@ -297,18 +373,18 @@ socialRouter.post('/interactions/:id/escalate-task', async (req: Request, res: R
         (interaction.urgency === 'critical'
           ? 'urgent'
           : interaction.urgency === 'high'
-          ? 'high'
-          : 'medium');
+            ? 'high'
+            : 'medium');
 
       const taskDescription =
         description?.trim() ||
         `Social interaction escalated from ${interaction.platform}:\n\n` +
-          `Author: ${interaction.authorName} (@${interaction.authorHandle})\n` +
-          `Sentiment: ${interaction.sentiment} (Score: ${interaction.sentimentScore})\n` +
-          `Detected Intent: ${interaction.intent}\n` +
-          `Urgency: ${interaction.urgency}\n\n` +
-          `Original Message:\n"${interaction.content}"\n\n` +
-          (interaction.postUrl ? `Direct URL: ${interaction.postUrl}` : '');
+        `Author: ${interaction.authorName} (@${interaction.authorHandle})\n` +
+        `Sentiment: ${interaction.sentiment} (Score: ${interaction.sentimentScore})\n` +
+        `Detected Intent: ${interaction.intent}\n` +
+        `Urgency: ${interaction.urgency}\n\n` +
+        `Original Message:\n"${interaction.content}"\n\n` +
+        (interaction.postUrl ? `Direct URL: ${interaction.postUrl}` : '');
 
       // 5. Create Task
       const createdTask = await tx.task.create({

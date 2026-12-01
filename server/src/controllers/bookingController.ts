@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
 import { getAvailableSlots } from '../services/bookingSlotService.js';
+import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 
 // ==========================================
 // Authenticated Booking Operations
@@ -63,7 +64,12 @@ export const listBookings = async (req: Request, res: Response): Promise<void> =
       orderBy: { startTime: 'asc' },
     });
 
-    res.json(bookings);
+    res.json(
+      bookings.map((b) => ({
+        ...b,
+        customFields: (b.customAnswers as Record<string, any>) || {},
+      }))
+    );
   } catch (err: any) {
     console.error('[Booking Controller] listBookings error:', err);
     res.status(500).json({
@@ -135,6 +141,8 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
       dealId,
       hostUserId = currentUserId,
       status = 'scheduled',
+      customFields,
+      customAnswers,
     } = req.body;
 
     if (!title || !startTime || !endTime || !guestName || !guestEmail) {
@@ -194,6 +202,7 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
         contactId: resolvedContactId,
         accountId: resolvedAccountId,
         dealId: dealId || null,
+        customAnswers: customFields || customAnswers || undefined,
         status,
       },
       include: {
@@ -237,7 +246,17 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
       console.warn('[Booking Controller] Non-blocking activity log warning:', logErr);
     }
 
-    res.status(201).json(booking);
+    dispatchModuleWorkflowEvent(tenantId, 'bookings', 'on_create', {
+      ...booking,
+      customFields: (booking.customAnswers as Record<string, any>) || {},
+      entityId: booking.id,
+      userId: currentUserId,
+    });
+
+    res.status(201).json({
+      ...booking,
+      customFields: (booking.customAnswers as Record<string, any>) || {},
+    });
   } catch (err: any) {
     console.error('[Booking Controller] createBooking error:', err);
     res.status(500).json({
@@ -275,10 +294,17 @@ export const updateBooking = async (req: Request, res: Response): Promise<void> 
       projectId,
       contactId,
       accountId,
+      customFields,
     } = req.body;
 
     const updateData: any = {};
     if (status) updateData.status = status;
+    if (customFields && typeof customFields === 'object') {
+      updateData.customAnswers = {
+        ...((existing.customAnswers as Record<string, any>) || {}),
+        ...customFields,
+      };
+    }
     if (title) updateData.title = title;
     if (description !== undefined) updateData.description = description;
     if (locationType) updateData.locationType = locationType;
@@ -325,7 +351,24 @@ export const updateBooking = async (req: Request, res: Response): Promise<void> 
       }
     }
 
-    res.json(updated);
+    dispatchModuleWorkflowEvent(
+      existing.tenantId,
+      'bookings',
+      status && status !== existing.status ? 'on_stage_change' : 'on_update',
+      {
+        ...updated,
+        customFields: (updated.customAnswers as Record<string, any>) || {},
+        entityId: updated.id,
+        previousStage: existing.status,
+        newStage: updated.status,
+        userId: currentUserId,
+      }
+    );
+
+    res.json({
+      ...updated,
+      customFields: (updated.customAnswers as Record<string, any>) || {},
+    });
   } catch (err: any) {
     console.error('[Booking Controller] updateBooking error:', err);
     res.status(500).json({

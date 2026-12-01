@@ -10,7 +10,8 @@ import { apiClient } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import { EntityModuleName, FieldDefinition, PicklistOption, CustomerSegment } from '../../../types/crmEntities';
 import { useCurrency } from '../../../context/CurrencyContext';
-import { DEFAULT_MODULE_LAYOUTS, getModuleLayoutForSegment } from '../utils/moduleLayouts';
+import { useSettings } from '../../../context/SettingsContext';
+import { DEFAULT_MODULE_LAYOUTS, buildCustomizedModuleLayout } from '../utils/moduleLayouts';
 import {
   getRecordSegment,
   getEntityFieldValue,
@@ -53,8 +54,25 @@ export const EntityEditView: React.FC = () => {
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
+  const {
+    getModuleMeta,
+    getModuleSchema,
+    getStandardFieldOverrides,
+    getPicklistValues,
+    getFieldPermission,
+    getNextFormattedId,
+  } = useSettings();
+
+  const moduleMeta = getModuleMeta(currentModule);
+  const moduleSchema = getModuleSchema(currentModule);
+  const standardOverrides = getStandardFieldOverrides(currentModule);
   const activeSegment: CustomerSegment = getRecordSegment(formData);
-  const layoutBlocks = getModuleLayoutForSegment(currentModule, activeSegment);
+  const layoutBlocks = buildCustomizedModuleLayout(currentModule, activeSegment, {
+    schema: moduleSchema,
+    standardFieldOverrides: standardOverrides,
+    getPicklistValues,
+    getFieldPermission,
+  });
 
   // Relational Lookup State
   const [lookupField, setLookupField] = useState<FieldDefinition | null>(null);
@@ -74,11 +92,20 @@ export const EntityEditView: React.FC = () => {
         },
       };
 
-      // Set default picklist values from schema
-      const allBlocks = DEFAULT_MODULE_LAYOUTS[currentModule] || DEFAULT_MODULE_LAYOUTS.leads;
+      // Set default values from customized layout schema (includes standard field overrides, dynamic picklists & custom fields)
+      const customizedDefaults = buildCustomizedModuleLayout(currentModule, 'B2B', {
+        schema: moduleSchema,
+        standardFieldOverrides: standardOverrides,
+        getPicklistValues,
+        getFieldPermission,
+      });
+      const allBlocks =
+        customizedDefaults.length > 0
+          ? customizedDefaults
+          : DEFAULT_MODULE_LAYOUTS[currentModule] || DEFAULT_MODULE_LAYOUTS.leads;
       allBlocks.forEach((block) => {
         block.fields.forEach((field) => {
-          if (field.defaultValue !== undefined) {
+          if (field.defaultValue !== undefined && field.defaultValue !== '') {
             defaults = setEntityFieldValue(defaults, field.name, field.defaultValue);
           } else if (field.type === 'picklist' && field.picklistValues && field.picklistValues.length > 0) {
             const first = field.picklistValues[0];
@@ -323,7 +350,9 @@ export const EntityEditView: React.FC = () => {
 
           <div>
             <h1 className="text-xl font-bold text-slate-100 flex items-center gap-2">
-              {isCreate ? `Create New ${currentModule.slice(0, -1).toUpperCase()}` : `Edit ${currentModule.slice(0, -1).toUpperCase()}`}
+              {isCreate
+                ? `Create New ${moduleMeta?.singularLabel || currentModule.slice(0, -1).toUpperCase()}`
+                : `Edit ${moduleMeta?.singularLabel || currentModule.slice(0, -1).toUpperCase()}`}
               <Sparkles className="w-4 h-4 text-indigo-400" />
             </h1>
             <p className="text-xs text-slate-400">
@@ -376,18 +405,16 @@ export const EntityEditView: React.FC = () => {
         <button
           type="button"
           onClick={() => handleSegmentChange('B2B')}
-          className={`flex items-center gap-3 p-4 rounded-2xl border text-left transition-all ${
-            activeSegment === 'B2B'
-              ? 'bg-indigo-600/20 border-indigo-500/50 text-indigo-100 shadow-lg shadow-indigo-500/10'
-              : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-          }`}
+          className={`flex items-center gap-3 p-4 rounded-2xl border text-left transition-all ${activeSegment === 'B2B'
+            ? 'bg-indigo-600/20 border-indigo-500/50 text-indigo-100 shadow-lg shadow-indigo-500/10'
+            : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+            }`}
         >
           <div
-            className={`p-2.5 rounded-xl ${
-              activeSegment === 'B2B'
-                ? 'bg-indigo-500/25 text-indigo-300'
-                : 'bg-slate-800 text-slate-400'
-            }`}
+            className={`p-2.5 rounded-xl ${activeSegment === 'B2B'
+              ? 'bg-indigo-500/25 text-indigo-300'
+              : 'bg-slate-800 text-slate-400'
+              }`}
           >
             <Building2 className="w-5 h-5" />
           </div>
@@ -409,18 +436,16 @@ export const EntityEditView: React.FC = () => {
         <button
           type="button"
           onClick={() => handleSegmentChange('B2C')}
-          className={`flex items-center gap-3 p-4 rounded-2xl border text-left transition-all ${
-            activeSegment === 'B2C'
-              ? 'bg-teal-600/20 border-teal-500/50 text-teal-100 shadow-lg shadow-teal-500/10'
-              : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-          }`}
+          className={`flex items-center gap-3 p-4 rounded-2xl border text-left transition-all ${activeSegment === 'B2C'
+            ? 'bg-teal-600/20 border-teal-500/50 text-teal-100 shadow-lg shadow-teal-500/10'
+            : 'bg-slate-900/60 border-slate-800 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+            }`}
         >
           <div
-            className={`p-2.5 rounded-xl ${
-              activeSegment === 'B2C'
-                ? 'bg-teal-500/25 text-teal-300'
-                : 'bg-slate-800 text-slate-400'
-            }`}
+            className={`p-2.5 rounded-xl ${activeSegment === 'B2C'
+              ? 'bg-teal-500/25 text-teal-300'
+              : 'bg-slate-800 text-slate-400'
+              }`}
           >
             <User className="w-5 h-5" />
           </div>
@@ -551,13 +576,19 @@ export const EntityEditView: React.FC = () => {
 
     return (
       <div key={field.name} className="space-y-1">
-        <label className="block text-xs font-medium text-slate-300">
+        <label className="block text-xs font-medium text-slate-300" title={field.tooltip}>
           {field.label} {field.isRequired && <span className="text-rose-400 font-bold">*</span>}
         </label>
 
         {isReadOnly ? (
-          <div className="p-2.5 bg-slate-950/60 border border-slate-800/80 rounded-xl text-xs text-slate-400 select-none">
-            {value || <span className="italic text-slate-600">Auto-generated upon save</span>}
+          <div className="p-2.5 bg-slate-950/60 border border-slate-800/80 rounded-xl text-xs text-slate-400 select-none font-mono">
+            {value || (
+              isCreate && field.name.endsWith('Number') ? (
+                <span className="text-indigo-300">{getNextFormattedId(currentModule)} (Next Sequence)</span>
+              ) : (
+                <span className="italic text-slate-600">Auto-generated upon save</span>
+              )
+            )}
           </div>
         ) : field.type === 'reference' ? (
           <div className="flex items-center gap-2">
@@ -625,9 +656,8 @@ export const EntityEditView: React.FC = () => {
               step={field.step || 'any'}
               placeholder="0.00"
               required={field.isRequired}
-              className={`w-full bg-slate-950 border border-slate-700 rounded-xl py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 ${
-                field.type === 'currency' ? 'pl-7 pr-3' : 'px-3'
-              }`}
+              className={`w-full bg-slate-950 border border-slate-700 rounded-xl py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 ${field.type === 'currency' ? 'pl-7 pr-3' : 'px-3'
+                }`}
             />
           </div>
         ) : field.type === 'date' ? (
@@ -637,8 +667,8 @@ export const EntityEditView: React.FC = () => {
               typeof value === 'string'
                 ? value.split('T')[0]
                 : value
-                ? new Date(value).toISOString().split('T')[0]
-                : ''
+                  ? new Date(value).toISOString().split('T')[0]
+                  : ''
             }
             onChange={(e) => {
               handleFieldChange(field.name, e.target.value || null);

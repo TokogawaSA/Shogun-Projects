@@ -16,6 +16,7 @@ import { catalogRouter } from './routes/catalogRoutes.js';
 import { ppmRouter } from './routes/ppmRoutes.js';
 import { cronRouter } from './routes/cronRoutes.js';
 import { settingsRouter } from './routes/settingsRoutes.js';
+import { triggerInboundAutomationWebhook } from './controllers/settingsController.js';
 import { mcpRouter } from './routes/mcpRoutes.js';
 import { projectManagementRouter } from './routes/projectManagementRoutes.js';
 import { hierarchyRouter } from './routes/hierarchyRoutes.js';
@@ -26,6 +27,7 @@ import { popiaRouter } from './routes/popiaRoutes.js';
 import { peachWebhookRouter, portalPaymentRouter } from './routes/paymentRoutes.js';
 import { accountingRouter } from './routes/accountingRoutes.js';
 import { calendarRouter } from './routes/calendarRoutes.js';
+import { ecommerceWebhookRouter } from './routes/ecommerceWebhookRoutes.js';
 
 dotenv.config();
 
@@ -66,6 +68,7 @@ app.use(
   express.json({
     verify: (req: any, _res, buf) => {
       req.rawBody = buf.toString('utf8');
+      req.rawBodyBuffer = Buffer.from(buf);
     },
   })
 );
@@ -111,7 +114,9 @@ app.get('/api/health', async (_req: Request, res: Response) => {
 // Public Authentication Routes
 app.use('/api/auth', authLimiter, authRouter);
 
-// Public Peach Payments V2 Inbound Webhooks (HMAC-SHA256 verified)
+// Public Peach Payments V2 Inbound Webhooks (HMAC-SHA256 verified) & Automation Inbound Webhooks
+app.post('/api/v1/webhooks/automation/:id', triggerInboundAutomationWebhook);
+app.use('/api/v1/webhooks/ecommerce', ecommerceWebhookRouter);
 app.use('/api/v1/webhooks', peachWebhookRouter);
 
 // cPanel Scheduled Worker / Cron Routes (guarded by X-Cron-Secret)

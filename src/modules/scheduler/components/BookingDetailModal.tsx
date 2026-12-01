@@ -19,6 +19,7 @@ import {
   Check,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
 
 interface BookingDetailModalProps {
   booking: Booking | null;
@@ -281,6 +282,14 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
               </div>
             </div>
           )}
+
+          {/* Dynamic Custom Fields from Settings */}
+          <ModuleCustomFieldsSection
+            module="bookings"
+            values={(booking as any).customAnswers || {}}
+            readOnly
+            compact
+          />
 
           {/* Cancellation Reason if cancelled */}
           {booking.status === 'cancelled' && booking.cancellationReason && (

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { X, Plus, Flag, Columns3, Calendar, Layers, User, Loader2 } from 'lucide-react';
 import { Task, TaskPriority, TaskStatusColumn, Milestone } from '../types';
+import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
+import { useSettings } from '../../../context/SettingsContext';
 
 interface CreateTaskModalProps {
   projectId: string;
@@ -21,7 +23,12 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   defaultStatus,
   onCreate,
 }) => {
-  if (!isOpen) return null;
+  const { getPicklistValues, getStandardField } = useSettings();
+  const titleField = getStandardField('tasks', 'title');
+  const priorityField = getStandardField('tasks', 'priority');
+  const statusField = getStandardField('tasks', 'status');
+  const dueDateField = getStandardField('tasks', 'dueDate');
+  const estHoursField = getStandardField('tasks', 'estimatedHours');
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -32,7 +39,11 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
   const [estimatedHours, setEstimatedHours] = useState<number>(0);
   const [assigneeName, setAssigneeName] = useState('');
   const [milestoneId, setMilestoneId] = useState('');
+  const [customFields, setCustomFields] = useState<Record<string, any>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const priorityOptions = getPicklistValues('tasks', 'priority');
+
+  if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,6 +61,7 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         dueDate: dueDate || undefined,
         estimatedHours: Number(estimatedHours) || 0,
         milestoneId: milestoneId || undefined,
+        customFields,
         assignee: assigneeName
           ? {
               id: 'usr-new-assignee',
@@ -94,20 +106,28 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
         </div>
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
-          <div>
-            <label className="text-xs font-medium text-slate-300 block mb-1">
-              Task Title <span className="text-rose-400">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              autoFocus
-              placeholder="e.g. Design user authorization flow or Ship release notes"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/60"
-            />
-          </div>
+          {!titleField?.isHidden && (
+            <div>
+              <label className="text-xs font-medium text-slate-300 block mb-1">
+                {titleField?.label || 'Task Title'}{' '}
+                {(titleField?.isRequired ?? true) && <span className="text-rose-400">*</span>}
+              </label>
+              <input
+                type="text"
+                required={titleField?.isRequired ?? true}
+                readOnly={titleField?.isReadOnly}
+                autoFocus
+                placeholder={
+                  titleField?.placeholder ||
+                  'e.g. Design user authorization flow or Ship release notes'
+                }
+                title={titleField?.tooltip}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/60"
+              />
+            </div>
+          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
@@ -125,68 +145,87 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
               </select>
             </div>
 
-            <div>
-              <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5 mb-1">
-                <Columns3 className="w-3.5 h-3.5 text-slate-500" />
-                <span>Column</span>
-              </label>
-              <select
-                value={status}
-                onChange={(e) => setStatus(e.target.value)}
-                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              >
-                {columns.map((col) => (
-                  <option key={col.id} value={col.id}>
-                    {col.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {!statusField?.isHidden && (
+              <div>
+                <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5 mb-1">
+                  <Columns3 className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{statusField?.label || 'Column'}</span>
+                </label>
+                <select
+                  value={status}
+                  disabled={statusField?.isReadOnly}
+                  required={statusField?.isRequired}
+                  onChange={(e) => setStatus(e.target.value)}
+                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  {columns.map((col) => (
+                    <option key={col.id} value={col.id}>
+                      {col.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
-            <div>
-              <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5 mb-1">
-                <Flag className="w-3.5 h-3.5 text-slate-500" />
-                <span>Priority</span>
-              </label>
-              <select
-                value={priority}
-                onChange={(e) => setPriority(e.target.value as TaskPriority)}
-                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              >
-                <option value="low">🟢 Low</option>
-                <option value="medium">🔵 Medium</option>
-                <option value="high">🟡 High</option>
-                <option value="urgent">🔴 Urgent</option>
-              </select>
-            </div>
+            {!priorityField?.isHidden && (
+              <div>
+                <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5 mb-1">
+                  <Flag className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{priorityField?.label || 'Priority'}</span>
+                </label>
+                <select
+                  value={priority}
+                  disabled={priorityField?.isReadOnly}
+                  required={priorityField?.isRequired}
+                  onChange={(e) => setPriority(e.target.value as TaskPriority)}
+                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                >
+                  {priorityOptions.map((p) => (
+                    <option key={p} value={p}>
+                      {p.charAt(0).toUpperCase() + p.slice(1)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5 mb-1">
-                <Calendar className="w-3.5 h-3.5 text-slate-500" />
-                <span>Due Date</span>
-              </label>
-              <input
-                type="date"
-                value={dueDate}
-                onChange={(e) => setDueDate(e.target.value)}
-                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
-              />
-            </div>
+            {!dueDateField?.isHidden && (
+              <div>
+                <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5 mb-1">
+                  <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                  <span>{dueDateField?.label || 'Due Date'}</span>
+                </label>
+                <input
+                  type="date"
+                  required={dueDateField?.isRequired}
+                  readOnly={dueDateField?.isReadOnly}
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                />
+              </div>
+            )}
 
-            <div>
-              <label className="text-xs font-medium text-slate-300 block mb-1">Est. Hours</label>
-              <input
-                type="number"
-                min="0"
-                step="0.5"
-                placeholder="0"
-                value={estimatedHours || ''}
-                onChange={(e) => setEstimatedHours(parseFloat(e.target.value) || 0)}
-                className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"
-              />
-            </div>
+            {!estHoursField?.isHidden && (
+              <div>
+                <label className="text-xs font-medium text-slate-300 block mb-1">
+                  {estHoursField?.label || 'Est. Hours'}
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.5"
+                  required={estHoursField?.isRequired}
+                  readOnly={estHoursField?.isReadOnly}
+                  placeholder={estHoursField?.placeholder || '0'}
+                  value={estimatedHours || ''}
+                  onChange={(e) => setEstimatedHours(parseFloat(e.target.value) || 0)}
+                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 font-mono"
+                />
+              </div>
+            )}
 
             <div>
               <label className="text-xs font-medium text-slate-300 flex items-center gap-1.5 mb-1">
@@ -232,6 +271,13 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({
               className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500 resize-none"
             />
           </div>
+
+          <ModuleCustomFieldsSection
+            module="tasks"
+            values={customFields}
+            onChange={setCustomFields}
+            compact
+          />
 
           <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2">
             <button
