@@ -78,6 +78,7 @@ const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   systemPicklists: buildDefaultSystemPicklists(),
   standardFieldOverrides: {},
   moduleOverrides: {},
+  socialPlatforms: [],
 };
 
 function mergeStandardFields(
@@ -188,13 +189,18 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         raw.standardFieldOverrides || companyRaw._standardFieldOverrides || {},
       moduleOverrides:
         raw.moduleOverrides || companyRaw._moduleOverrides || {},
+      socialPlatforms:
+        raw.socialPlatforms || companyRaw._socialPlatforms || [],
       updatedAt: raw.updatedAt,
       updatedBy: raw.updatedBy,
     };
   }, []);
 
+  const hasSession = Boolean(token || user?.uid);
+  const activeTenantId = user?.tenantId || null;
+
   const refreshSettings = useCallback(async () => {
-    if (!token && !user) return;
+    if (!hasSession) return;
     setLoading(true);
     try {
       const [sysRes, schemasRes, profilesRes] = await Promise.all([
@@ -204,7 +210,27 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       ]);
 
       if (sysRes) {
-        setSystemConfig(hydrateSystemConfig(sysRes));
+        const hydrated = hydrateSystemConfig(sysRes);
+        setSystemConfig(hydrated);
+        if (hydrated.companyDetails?.currency || hydrated.companyDetails?.fiscalYearStart) {
+          if (hydrated.companyDetails.currency) {
+            localStorage.setItem('shogun_system_currency', hydrated.companyDetails.currency);
+          }
+          if (hydrated.companyDetails.fiscalYearStart) {
+            localStorage.setItem(
+              'shogun_system_fiscal_start',
+              hydrated.companyDetails.fiscalYearStart
+            );
+          }
+          window.dispatchEvent(
+            new CustomEvent('shogun-currency-updated', {
+              detail: {
+                currency: hydrated.companyDetails.currency,
+                fiscalYearStart: hydrated.companyDetails.fiscalYearStart,
+              },
+            })
+          );
+        }
       }
 
       if (Array.isArray(schemasRes)) {
@@ -231,13 +257,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     } finally {
       setLoading(false);
     }
-  }, [token, user, hydrateSystemConfig]);
+  }, [hasSession, activeTenantId, hydrateSystemConfig]);
 
   useEffect(() => {
-    if (user || token) {
+    if (hasSession) {
       void refreshSettings();
     }
-  }, [user?.uid, user?.tenantId, token, refreshSettings]);
+  }, [hasSession, activeTenantId, refreshSettings]);
 
   const isModuleActive = useCallback(
     (module: SupportedModule): boolean => {

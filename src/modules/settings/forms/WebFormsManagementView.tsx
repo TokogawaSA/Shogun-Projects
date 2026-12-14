@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import {
   FileText,
   Plus,
@@ -17,8 +17,13 @@ import {
 } from 'lucide-react';
 import { WebForm, TargetModuleType, FormRoutingRule } from '../../../types/form';
 import { formService } from '../../../services/formService';
-import { WebFormBuilderModal } from './WebFormBuilderModal';
-import { FormSubmissionsModal } from './FormSubmissionsModal';
+
+const WebFormBuilderModal = lazy(() =>
+  import('./WebFormBuilderModal').then((m) => ({ default: m.WebFormBuilderModal }))
+);
+const FormSubmissionsModal = lazy(() =>
+  import('./FormSubmissionsModal').then((m) => ({ default: m.FormSubmissionsModal }))
+);
 
 export const WebFormsManagementView: React.FC = () => {
   const [forms, setForms] = useState<WebForm[]>([]);
@@ -275,28 +280,32 @@ export const WebFormsManagementView: React.FC = () => {
 
       {/* Modals */}
       {builderForm && (
-        <WebFormBuilderModal
-          form={builderForm === 'new' ? null : builderForm}
-          onClose={() => setBuilderForm(null)}
-          onSave={(saved) => {
-            setForms((prev) => {
-              const idx = prev.findIndex((f) => f.id === saved.id);
-              if (idx >= 0) {
-                const next = [...prev];
-                next[idx] = saved;
-                return next;
-              }
-              return [saved, ...prev];
-            });
-          }}
-        />
+        <Suspense fallback={null}>
+          <WebFormBuilderModal
+            form={builderForm === 'new' ? null : builderForm}
+            onClose={() => setBuilderForm(null)}
+            onSave={(saved) => {
+              setForms((prev) => {
+                const idx = prev.findIndex((f) => f.id === saved.id);
+                if (idx >= 0) {
+                  const next = [...prev];
+                  next[idx] = saved;
+                  return next;
+                }
+                return [saved, ...prev];
+              });
+            }}
+          />
+        </Suspense>
       )}
 
       {submissionsForm && (
-        <FormSubmissionsModal
-          form={submissionsForm}
-          onClose={() => setSubmissionsForm(null)}
-        />
+        <Suspense fallback={null}>
+          <FormSubmissionsModal
+            form={submissionsForm}
+            onClose={() => setSubmissionsForm(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

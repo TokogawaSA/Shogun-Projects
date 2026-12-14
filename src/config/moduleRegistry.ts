@@ -723,7 +723,7 @@ const RAW_MODULE_REGISTRY: Record<SupportedModule, RawModuleRegistryDefinition> 
         field: 'platform',
         label: 'Monitored Social Platforms',
         description: 'Enabled social channels.',
-        defaultValues: ['twitter', 'linkedin', 'facebook', 'instagram', 'reddit', 'youtube'],
+        defaultValues: ['twitter', 'linkedin', 'facebook', 'instagram', 'reddit', 'youtube', 'whatsapp'],
       },
       {
         key: 'social.intent',
@@ -1106,7 +1106,7 @@ export function buildDefaultWebhooks(): WebhookEndpointConfig[] {
       direction: 'inbound',
       targetModule: 'leads',
       events: ['on_inbound_webhook'],
-      url: '/api/settings/webhooks/inbound/wh_inbound_leads',
+      url: '/api/v1/webhooks/automation/wh_inbound_leads',
       secretToken: 'shg_wh_live_default_token',
       isActive: true,
       createdAt: new Date().toISOString(),

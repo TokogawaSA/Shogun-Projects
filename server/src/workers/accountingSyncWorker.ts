@@ -1,5 +1,5 @@
 import { Worker, Job } from 'bullmq';
-import { createRedisConnection } from '../config/redis.js';
+import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import {
   QUEUE_NAMES,
   type AccountingSyncJobPayload,
@@ -83,24 +83,8 @@ export async function executeAccountingDomainSync(
     payload.provider ||
     'SAGE_ZA';
 
-  // Graceful staging fallback if tenant has not yet connected live Sage SA / Xero credentials
+  // Skip sync cleanly if tenant has not connected live Sage SA / Xero credentials
   if (!activeConnection) {
-    if (payload.taxInvoiceId) {
-      const stagedExternalId = `${provider.toLowerCase()}-staged-${(
-        payload.merchantTransactionId || payload.taxInvoiceId
-      ).toLowerCase()}`;
-      await withTenantTx(tenantId, async (tx) => {
-        await tx.taxInvoice.updateMany({
-          where: { id: payload.taxInvoiceId, tenantId },
-          data: {
-            externalAccountingProvider: provider,
-            externalAccountingId: stagedExternalId,
-            lastSyncedAt: new Date(),
-          },
-        });
-      });
-      return { synced: true, provider, externalAccountingId: stagedExternalId };
-    }
     return { synced: false, provider };
   }
 
@@ -280,7 +264,7 @@ export function createAccountingSyncWorker(concurrency = 2): Worker {
       return executeAccountingDomainSync(eventName, job.data);
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency,
       // Respect Sage South Africa API ceiling (max 100 req/min, max 5,000 req/day)
       limiter: {

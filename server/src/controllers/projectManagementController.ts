@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { PUBLIC_USER_SELECT } from '../infra/publicSelections.js';
 import {
   calculateAvailableTeamCapacity,
   cascadeProjectGanttTasks,
@@ -40,7 +41,7 @@ export async function getWbsItems(req: Request, res: Response): Promise<void> {
       where: whereClause,
       include: {
         subtasks: true,
-        assignee: true,
+        assignee: { select: PUBLIC_USER_SELECT },
         milestone: true,
         timeLogs: true,
       },
@@ -286,31 +287,42 @@ export async function getTimesheets(req: Request, res: Response): Promise<void> 
     const timesheets = await prisma.timesheet.findMany({
       where,
       include: {
-        user: true,
-        approver: true,
+        user: { select: PUBLIC_USER_SELECT },
+        approver: { select: PUBLIC_USER_SELECT },
         timeLogs: {
           include: { task: true },
         },
       },
       orderBy: { weekStartDate: 'desc' },
+      take: 200,
     });
 
-    const enriched = await Promise.all(
-      timesheets.map(async (ts) => {
-        const weekEnd = addCalendarDaysUtc(ts.weekStartDate, 6);
+    // Deduplicate weekly capacity lookups across rows sharing the same weekStartDate (eliminates N+1 calendar queries)
+    const uniqueWeekStarts = Array.from(
+      new Set(timesheets.map((ts) => ts.weekStartDate.toISOString()))
+    );
+    const capacityByWeek = new Map<string, Awaited<ReturnType<typeof calculateAvailableTeamCapacity>>>();
+    await Promise.all(
+      uniqueWeekStarts.map(async (isoStart) => {
+        const start = new Date(isoStart);
         const cap = await calculateAvailableTeamCapacity({
-          startDate: ts.weekStartDate,
-          endDate: weekEnd,
+          startDate: start,
+          endDate: addCalendarDaysUtc(start, 6),
           tenantId,
         });
-        return {
-          ...ts,
-          expectedCapacityHours: cap.availableHoursPerMember,
-          workingDaysInWeek: cap.workingDays,
-          holidaysInWeek: cap.holidaysInPeriod,
-        };
+        capacityByWeek.set(isoStart, cap);
       })
     );
+
+    const enriched = timesheets.map((ts) => {
+      const cap = capacityByWeek.get(ts.weekStartDate.toISOString())!;
+      return {
+        ...ts,
+        expectedCapacityHours: cap.availableHoursPerMember,
+        workingDaysInWeek: cap.workingDays,
+        holidaysInWeek: cap.holidaysInPeriod,
+      };
+    });
 
     res.json({ success: true, data: enriched });
   } catch (error: any) {
@@ -475,8 +487,9 @@ export async function getDocuments(req: Request, res: Response): Promise<void> {
 
     const documents = await prisma.projectDocument.findMany({
       where,
-      include: { uploadedBy: true, project: true },
+      include: { uploadedBy: { select: PUBLIC_USER_SELECT }, project: true },
       orderBy: { createdAt: 'desc' },
+      take: 250,
     });
 
     res.json({ success: true, data: documents });
@@ -526,10 +539,25 @@ export async function getWikiPages(req: Request, res: Response): Promise<void> {
     const where: any = { tenantId };
     if (projectId) where.projectId = String(projectId);
 
+    const includeContent = req.query.includeContent !== 'false';
     const wikis = await prisma.projectWikiPage.findMany({
       where,
-      include: { author: true, project: true },
+      select: {
+        id: true,
+        tenantId: true,
+        projectId: true,
+        title: true,
+        slug: true,
+        ...(includeContent ? { contentMarkdown: true } : {}),
+        tags: true,
+        authorId: true,
+        createdAt: true,
+        updatedAt: true,
+        author: { select: PUBLIC_USER_SELECT },
+        project: { select: { id: true, title: true, code: true } },
+      },
       orderBy: { updatedAt: 'desc' },
+      take: 200,
     });
 
     res.json({ success: true, data: wikis });
@@ -679,11 +707,19 @@ export async function getAnalyticsMetrics(req: Request, res: Response): Promise<
     const tenantId = getTenantId(req);
     const { projectId } = req.params;
 
-    const tasks = await prisma.task.findMany({ where: { projectId, tenantId } });
-    const budget = await prisma.projectBudget.findFirst({ where: { projectId, tenantId } });
+    const [taskCounts, budget] = await Promise.all([
+      prisma.task.groupBy({
+        by: ['status'],
+        where: { projectId, tenantId },
+        _count: { _all: true },
+      }),
+      prisma.projectBudget.findFirst({ where: { projectId, tenantId } }),
+    ]);
 
-    const totalTasks = tasks.length || 1;
-    const completedTasks = tasks.filter((t) => t.status === 'done').length;
+    const rawTotal = taskCounts.reduce((acc, g) => acc + g._count._all, 0);
+    const totalTasks = rawTotal || 1;
+    const completedTasks =
+      taskCounts.find((g) => g.status === 'done')?._count._all ?? 0;
     const progressPercent = Math.round((completedTasks / totalTasks) * 100);
 
     const plannedValue = budget ? budget.capexBudget + budget.opexBudget : 10000;
@@ -714,5 +750,52 @@ export async function getAnalyticsMetrics(req: Request, res: Response): Promise<
     });
   } catch (error: any) {
     sendControllerError(res, 'Failed to compute analytics metrics.', error);
+  }
+}
+
+/**
+ * 10. Lightweight Executive Dashboard Summary (replaces 4 full-table fetches on / boot)
+ */
+export async function getDashboardSummary(req: Request, res: Response): Promise<void> {
+  try {
+    const tenantId = getTenantId(req);
+    const [
+      activeProjects,
+      openTasks,
+      completedTasks,
+      totalAccounts,
+      openDeals,
+      recentTasks,
+    ] = await Promise.all([
+      prisma.project.count({ where: { tenantId } }),
+      prisma.task.count({ where: { tenantId, status: { not: 'done' } } }),
+      prisma.task.count({ where: { tenantId, status: 'done' } }),
+      prisma.account.count({ where: { tenantId } }),
+      prisma.deal.count({ where: { tenantId, stage: { notIn: ['Closed Lost', 'closed_lost'] } } }),
+      prisma.task.findMany({
+        where: { tenantId },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          priority: true,
+          updatedAt: true,
+          project: { select: { id: true, title: true } },
+        },
+        orderBy: { updatedAt: 'desc' },
+        take: 6,
+      }),
+    ]);
+
+    res.json({
+      activeProjects,
+      openTasks,
+      completedTasks,
+      totalAccounts,
+      openDeals,
+      recentTasks,
+    });
+  } catch (error: any) {
+    sendControllerError(res, 'Failed to load dashboard summary.', error);
   }
 }

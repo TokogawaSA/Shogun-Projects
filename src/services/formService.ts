@@ -25,6 +25,16 @@ export const formService = {
     }
   },
 
+  async getPublicForm(slugOrId: string): Promise<WebForm | null> {
+    try {
+      const res = await apiClient.get<WebForm>(`/forms/public/${slugOrId}`);
+      return res && res.id ? res : null;
+    } catch {
+      // Fallback to authenticated endpoint for draft previews by logged-in builders
+      return this.getFormById(slugOrId);
+    }
+  },
+
   async createForm(form: Partial<WebForm>): Promise<WebForm> {
     return await apiClient.post<WebForm>('/forms', form);
   },

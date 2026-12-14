@@ -126,10 +126,17 @@ if (fs.existsSync(serverPrisma)) {
   fs.cpSync(serverPrisma, path.join(backendStaging, 'prisma'), { recursive: true });
 }
 
-// Copy server/scripts -> staging/scripts (required for `npm run migrate` on cPanel)
+// Copy production-only server/scripts -> staging/scripts (required for `npm run migrate` & cPanel cron)
 const serverScripts = path.join(rootDir, 'server', 'scripts');
+const stagingScripts = path.join(backendStaging, 'scripts');
 if (fs.existsSync(serverScripts)) {
-  fs.cpSync(serverScripts, path.join(backendStaging, 'scripts'), { recursive: true });
+  fs.mkdirSync(stagingScripts, { recursive: true });
+  for (const allowedEntry of ['migrate.js', 'cron-trigger.sh', 'migrations']) {
+    const srcEntry = path.join(serverScripts, allowedEntry);
+    if (fs.existsSync(srcEntry)) {
+      fs.cpSync(srcEntry, path.join(stagingScripts, allowedEntry), { recursive: true });
+    }
+  }
 }
 
 // Write defense-in-depth deny-all .htaccess in backend staging directory (protects .env if placed near webroot)

@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { timingSafeStringEqual } from '../infra/aes256GcmVault.js';
 
 if (process.env.NODE_ENV === 'production' && !process.env.CRON_SECRET) {
   throw new Error('[FATAL SECURITY EXCEPTION] CRON_SECRET must be explicitly defined in environment variables for production execution.');
@@ -13,9 +14,9 @@ const CRON_SECRET = process.env.CRON_SECRET || 'shogun_cron_secret_key_change_in
  */
 export async function runRecurringTasksCron(req: Request, res: Response): Promise<void> {
   try {
-    const headerSecret = req.headers['x-cron-secret'];
+    const headerSecret = typeof req.headers['x-cron-secret'] === 'string' ? req.headers['x-cron-secret'] : '';
 
-    if (!headerSecret || headerSecret !== CRON_SECRET) {
+    if (!timingSafeStringEqual(headerSecret, CRON_SECRET)) {
       res.status(403).json({
         error: 'Forbidden: Invalid or missing X-Cron-Secret header.',
       });

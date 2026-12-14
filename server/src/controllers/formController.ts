@@ -58,15 +58,23 @@ export async function createForm(req: Request, res: Response): Promise<void> {
     const data = req.body;
     const forms = await loadTenantWebForms(tenantId);
 
+    const fields = data.fieldsSchema || data.fields || [];
     const newForm = {
       id: data.id || `form_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       tenantId,
       title: data.title || 'Untitled Web Form',
       description: data.description || '',
       slug: data.slug || `form-${Date.now()}`,
-      status: data.status || 'published',
-      fields: data.fields || [],
+      status: data.status || 'PUBLISHED',
+      layoutMode: data.layoutMode || 'STEP_BY_STEP',
+      themeConfig: data.themeConfig || undefined,
+      fields,
+      fieldsSchema: fields,
       conditionalRules: data.conditionalRules || [],
+      logicRules: data.logicRules || [],
+      calculatorConfig: data.calculatorConfig || undefined,
+      endings: data.endings || [],
+      popiaConsentConfig: data.popiaConsentConfig || undefined,
       routing: data.routing || {
         defaultRoute: { targetModule: 'leads', fieldMappings: {} },
         conditionalRoutes: [],
@@ -75,6 +83,8 @@ export async function createForm(req: Request, res: Response): Promise<void> {
       submitButtonText: data.submitButtonText || 'Submit Form',
       successMessage: data.successMessage || 'Form submitted successfully!',
       redirectUrl: data.redirectUrl || '',
+      viewCount: 0,
+      submissionCount: 0,
       submissionsCount: 0,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -198,15 +208,27 @@ export async function getPublicForm(req: Request, res: Response): Promise<void> 
     }
 
     const matchedForm = matched.form;
+    const fields = matchedForm.fieldsSchema?.length
+      ? matchedForm.fieldsSchema
+      : matchedForm.fields || [];
     res.json({
       id: matchedForm.id,
       title: matchedForm.title,
       description: matchedForm.description,
       slug: matchedForm.slug,
-      fields: matchedForm.fields,
-      conditionalRules: matchedForm.conditionalRules,
+      status: matchedForm.status,
+      layoutMode: matchedForm.layoutMode || 'STEP_BY_STEP',
+      themeConfig: matchedForm.themeConfig,
+      fields,
+      fieldsSchema: fields,
+      conditionalRules: matchedForm.conditionalRules || [],
+      logicRules: matchedForm.logicRules || [],
+      calculatorConfig: matchedForm.calculatorConfig,
+      endings: matchedForm.endings || [],
+      popiaConsentConfig: matchedForm.popiaConsentConfig,
       submitButtonText: matchedForm.submitButtonText,
       successMessage: matchedForm.successMessage,
+      redirectUrl: matchedForm.redirectUrl,
       styling: matchedForm.styling,
     });
   } catch (err: any) {

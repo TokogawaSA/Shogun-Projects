@@ -1,5 +1,7 @@
 import { env, bootResidencyAudit } from './config/env.js';
 import { disconnectDatabase } from './config/db.js';
+import { disconnectRedis } from './config/redis.js';
+import { closeQueues } from './queues/index.js';
 import { startWorkers, stopWorkers } from './workers/index.js';
 
 console.log(
@@ -10,17 +12,8 @@ startWorkers();
 
 const handleShutdown = async (signal: string) => {
   console.log(`[Shogun SA Worker] Received ${signal}. Draining BullMQ workers and closing connections...`);
-  try {
-    await stopWorkers();
-  } catch (err: any) {
-    console.warn('[Shogun SA Worker] Error stopping workers:', err.message);
-  }
-
-  try {
-    await disconnectDatabase();
-  } catch (err: any) {
-    console.warn('[Shogun SA Worker] Error disconnecting database:', err.message);
-  }
+  await Promise.allSettled([stopWorkers(), closeQueues()]);
+  await Promise.allSettled([disconnectRedis(), disconnectDatabase()]);
 
   console.log('[Shogun SA Worker] Clean shutdown complete.');
   process.exit(0);

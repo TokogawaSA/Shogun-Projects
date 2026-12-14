@@ -58,6 +58,7 @@ export async function updateSystemConfig(req: Request, res: Response): Promise<v
       systemPicklists,
       standardFieldOverrides,
       moduleOverrides,
+      socialPlatforms,
     } = req.body;
 
     const existing = await prisma.systemConfig.findUnique({ where: { tenantId } });
@@ -105,6 +106,9 @@ export async function updateSystemConfig(req: Request, res: Response): Promise<v
         ...(prevRawCompany._moduleOverrides || {}),
         ...moduleOverrides,
       };
+    }
+    if (Array.isArray(socialPlatforms)) {
+      mergedCompany._socialPlatforms = socialPlatforms;
     }
 
     const mergedModules = {
@@ -1295,10 +1299,18 @@ export async function triggerInboundAutomationWebhook(req: Request, res: Respons
       return;
     }
 
-    // Verify secret token when invoked anonymously (authenticated admins in Settings UI can test directly)
-    if (!authTenantId && matchedWebhook.secretToken && providedSecret !== matchedWebhook.secretToken) {
-      res.status(401).json({ error: 'Invalid webhook secret token.' });
-      return;
+    // Fail closed when invoked anonymously: webhook MUST have a configured non-empty secretToken matching constant-time check
+    if (!authTenantId) {
+      const expectedSecret = typeof matchedWebhook.secretToken === 'string' ? matchedWebhook.secretToken.trim() : '';
+      if (!expectedSecret) {
+        res.status(401).json({ error: 'Inbound webhook requires a configured secret token.' });
+        return;
+      }
+      const { timingSafeStringEqual } = await import('../infra/aes256GcmVault.js');
+      if (!timingSafeStringEqual(providedSecret, expectedSecret)) {
+        res.status(401).json({ error: 'Invalid webhook secret token.' });
+        return;
+      }
     }
 
     const payload = {

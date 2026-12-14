@@ -1,7 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { X, FolderKanban, AlertTriangle, Loader2, CheckCircle2 } from 'lucide-react';
 import { apiClient } from '../../../services/api';
+import { useSettings } from '../../../context/SettingsContext';
 import { SocialInteraction } from '../../../types/social';
+
+function formatHandle(handle?: string | null): string {
+  const clean = (handle || '').replace(/^@+/, '').trim();
+  return clean ? `@${clean}` : '@unknown';
+}
 
 interface EscalateToTaskModalProps {
   isOpen: boolean;
@@ -16,6 +22,12 @@ export const EscalateToTaskModal: React.FC<EscalateToTaskModalProps> = ({
   interaction,
   onEscalate,
 }) => {
+  const { getPicklistValues } = useSettings();
+  const taskPriorities = useMemo(() => {
+    const vals = getPicklistValues('tasks', 'priority');
+    return vals.length > 0 ? vals : ['low', 'medium', 'high', 'urgent'];
+  }, [getPicklistValues]);
+
   const [projects, setProjects] = useState<any[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(false);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
@@ -47,7 +59,8 @@ export const EscalateToTaskModal: React.FC<EscalateToTaskModalProps> = ({
 
   useEffect(() => {
     if (interaction) {
-      setTaskTitle(`[${interaction.platform.toUpperCase()}] Support issue from @${interaction.authorHandle}`);
+      const handle = formatHandle(interaction.authorHandle);
+      setTaskTitle(`[${interaction.platform.toUpperCase()}] Support issue from ${handle}`);
       setTaskPriority(
         interaction.urgency === 'critical'
           ? 'urgent'
@@ -57,7 +70,7 @@ export const EscalateToTaskModal: React.FC<EscalateToTaskModalProps> = ({
       );
       setTaskDescription(
         `Escalated from social interaction (${interaction.platform}):\n\n` +
-          `Author: ${interaction.authorName} (@${interaction.authorHandle})\n` +
+          `Author: ${interaction.authorName} (${handle})\n` +
           `Sentiment: ${interaction.sentiment} (Score: ${interaction.sentimentScore || 0})\n` +
           `Detected Intent: ${interaction.intent}\n` +
           `Urgency Level: ${interaction.urgency}\n\n` +
@@ -170,10 +183,11 @@ export const EscalateToTaskModal: React.FC<EscalateToTaskModalProps> = ({
                 onChange={(e) => setTaskPriority(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
               >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="urgent">Urgent</option>
+                {taskPriorities.map((p) => (
+                  <option key={p} value={p}>
+                    {p.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -194,7 +208,7 @@ export const EscalateToTaskModal: React.FC<EscalateToTaskModalProps> = ({
             <div className="flex justify-between">
               <span>Author:</span>
               <span className="font-semibold text-slate-300">
-                {interaction.authorName} (@{interaction.authorHandle})
+                {interaction.authorName} ({formatHandle(interaction.authorHandle)})
               </span>
             </div>
             <div className="flex justify-between">

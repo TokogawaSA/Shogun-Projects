@@ -26,10 +26,20 @@ const publicFormSubmissionLimiter = rateLimit({
   },
 });
 
+const publicFormReadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 180,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: 'Too many public form requests from this IP address.',
+  },
+});
+
 // ==========================================
 // Public Endpoints (Accessible by external clients/visitors)
 // ==========================================
-formRouter.get('/public/:slugOrId', getPublicForm);
+formRouter.get('/public/:slugOrId', publicFormReadLimiter, getPublicForm);
 formRouter.post('/public/:slugOrId/submit', publicFormSubmissionLimiter, submitPublicForm);
 
 // ==========================================

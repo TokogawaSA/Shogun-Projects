@@ -88,6 +88,13 @@ export const envSchema = z.object({
   ACCOUNTING_ENCRYPTION_KEY: z.string().trim().default(''),
   XERO_CLIENT_ID: z.string().trim().default(''),
   XERO_CLIENT_SECRET: z.string().trim().default(''),
+
+  // Meta WhatsApp Business Cloud API Credentials
+  META_APP_SECRET: z.string().trim().default(''),
+  WHATSAPP_VERIFY_TOKEN: z.string().trim().default(''),
+  WHATSAPP_ACCESS_TOKEN: z.string().trim().default(''),
+  WHATSAPP_PHONE_NUMBER_ID: z.string().trim().default(''),
+  WHATSAPP_GRAPH_API_VERSION: z.string().trim().default('v21.0'),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

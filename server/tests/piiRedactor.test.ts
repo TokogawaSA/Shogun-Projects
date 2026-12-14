@@ -207,7 +207,7 @@ describe('Phase 3 – POPIA Deterministic SA PII Redactor & Section 72 MCP Guard
     });
   });
 
-  describe('MCP Routes POPIA Section 72 Guard & Audit Logging (/api/mcp/*)', () => {
+  describe('MCP Routes POPIA Section 72 Guard & Audit Logging (/api/v1/mcp/*)', () => {
     it('returns 403 Forbidden on MCP routes when allowOffshoreAiProcessing is false', async () => {
       await setOffshoreAiProcessing(tenantUuid, false, testUserId);
 
@@ -216,7 +216,7 @@ describe('Phase 3 – POPIA Deterministic SA PII Redactor & Section 72 MCP Guard
         const address = server.address();
         const port = typeof address === 'object' && address ? address.port : 0;
 
-        const summarizeRes = await fetch(`http://127.0.0.1:${port}/api/mcp/summarize-account`, {
+        const summarizeRes = await fetch(`http://127.0.0.1:${port}/api/v1/mcp/summarize-account`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -229,7 +229,7 @@ describe('Phase 3 – POPIA Deterministic SA PII Redactor & Section 72 MCP Guard
         const errBody = (await summarizeRes.json()) as any;
         expect(errBody.code).toBe('POPIA_S72_OFFSHORE_AI_DISABLED');
 
-        const tasksRes = await fetch(`http://127.0.0.1:${port}/api/mcp/generate-tasks`, {
+        const tasksRes = await fetch(`http://127.0.0.1:${port}/api/v1/mcp/generate-tasks`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -270,7 +270,7 @@ describe('Phase 3 – POPIA Deterministic SA PII Redactor & Section 72 MCP Guard
         const port = typeof address === 'object' && address ? address.port : 0;
 
         // 1. Invoke summarizeAccountContext as Sentinel agent
-        const sumRes = await fetch(`http://127.0.0.1:${port}/api/mcp/summarize-account`, {
+        const sumRes = await fetch(`http://127.0.0.1:${port}/api/v1/mcp/summarize-account`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -306,7 +306,7 @@ describe('Phase 3 – POPIA Deterministic SA PII Redactor & Section 72 MCP Guard
         expect(sumBody.executiveSummary).toContain('+27 82 555 0144');
 
         // 2. Invoke generateTasksFromMeetingNotes as Auditor agent
-        const taskRes = await fetch(`http://127.0.0.1:${port}/api/mcp/generate-tasks`, {
+        const taskRes = await fetch(`http://127.0.0.1:${port}/api/v1/mcp/generate-tasks`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',

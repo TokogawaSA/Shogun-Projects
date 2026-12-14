@@ -1,33 +1,74 @@
-import React from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, useLocation, Navigate, Link } from 'react-router-dom';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
-import { useSettings } from './context/SettingsContext';
+import { CurrencyProvider } from './context/CurrencyContext';
+import { SettingsProvider, useSettings } from './context/SettingsContext';
+import { ProjectProvider } from './context/ProjectContext';
 import { SupportedModule } from './types/settings';
-import { DashboardPage } from './pages/DashboardPage';
-import { ProjectsPage } from './pages/ProjectsPage';
-import { ProjectWorkspace } from './modules/projects';
-import { McpServersPage } from './pages/McpServersPage';
 import { renderSettingsRoutes } from './routes/settingsRoutes';
 import { renderCrmRoutes } from './routes/crmRoutes';
 import { renderPpmRoutes } from './routes/ppmRoutes';
 import { renderCatalogRoutes } from './routes/catalogRoutes';
 import { renderPmRoutes } from './routes/projectManagementRoutes';
-import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { PublicWebFormPage } from './pages/PublicWebFormPage';
-import { PublicBookingPage } from './pages/PublicBookingPage';
-import { SchedulerPage } from './modules/scheduler/pages/SchedulerPage';
-import { SocialListeningHub } from './modules/social';
 import { useAuth } from './context/AuthContext';
 import { Loader2, ShieldAlert, Settings } from 'lucide-react';
+
+// Lazy-loaded Public, Portal & Auth Shells (isolated from heavy staff workspace chunks)
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage }))
+);
+const PublicWebFormPage = lazy(() =>
+  import('./pages/PublicWebFormPage').then((m) => ({ default: m.PublicWebFormPage }))
+);
+const PublicBookingPage = lazy(() =>
+  import('./pages/PublicBookingPage').then((m) => ({ default: m.PublicBookingPage }))
+);
+const ClientPortalLayout = lazy(() =>
+  import('./modules/portal/ClientPortalLayout').then((m) => ({ default: m.ClientPortalLayout }))
+);
+
+// Lazy-loaded Staff Workspace Pages
+const DashboardPage = lazy(() =>
+  import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
+const ProjectsPage = lazy(() =>
+  import('./pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage }))
+);
+const ProjectWorkspace = lazy(() =>
+  import('./modules/projects/ProjectWorkspace').then((m) => ({ default: m.ProjectWorkspace }))
+);
+const McpServersPage = lazy(() =>
+  import('./pages/McpServersPage').then((m) => ({ default: m.McpServersPage }))
+);
+const SchedulerPage = lazy(() =>
+  import('./modules/scheduler/pages/SchedulerPage').then((m) => ({ default: m.SchedulerPage }))
+);
+const SocialListeningHub = lazy(() =>
+  import('./modules/social/components/SocialListeningHub').then((m) => ({
+    default: m.SocialListeningHub,
+  }))
+);
+
+const FullScreenFallback: React.FC<{ label?: string }> = ({
+  label = 'Loading workspace module...',
+}) => (
+  <div className="h-full min-h-[280px] w-full flex flex-col items-center justify-center bg-slate-950 text-slate-100 space-y-3">
+    <Loader2 className="w-7 h-7 animate-spin text-indigo-500" />
+    <p className="text-xs text-slate-400 font-mono">{label}</p>
+  </div>
+);
 
 function resolveGuardedModule(pathname: string): SupportedModule | null {
   if (pathname.startsWith('/crm/leads')) return 'leads';
   if (pathname.startsWith('/crm/accounts')) return 'accounts';
   if (pathname.startsWith('/crm/contacts')) return 'contacts';
   if (pathname.startsWith('/crm/deals') || pathname === '/deals') return 'deals';
-  if (pathname === '/projects' || pathname === '/portfolio' || pathname.startsWith('/ppm')) return 'projects';
+  if (pathname === '/projects' || pathname === '/portfolio' || pathname.startsWith('/ppm'))
+    return 'projects';
   if (pathname.startsWith('/pm') || pathname === '/gantt') return 'tasks';
   if (pathname.startsWith('/catalog/quotes')) return 'quotes';
   if (pathname.startsWith('/catalog/invoices')) return 'invoices';
@@ -37,12 +78,10 @@ function resolveGuardedModule(pathname: string): SupportedModule | null {
   return null;
 }
 
-const AppLayout: React.FC = () => {
+const StaffWorkspaceShell: React.FC = () => {
   const location = useLocation();
-  const { loading: authLoading } = useAuth();
   const { isModuleActive, canPerformModuleAction, getModuleMeta } = useSettings();
   const isSettingsActive = location.pathname.startsWith('/settings');
-  const isAuthRoute = location.pathname === '/login' || location.pathname === '/register';
   const guardedModule = resolveGuardedModule(location.pathname);
   const isModuleBlocked =
     guardedModule !== null &&
@@ -53,61 +92,49 @@ const AppLayout: React.FC = () => {
     if (path === '/projects' || path === '/portfolio') {
       return {
         title: 'Projects & Portfolio Vitals',
-        subtitle: 'Zoho-model multi-project aggregator, lifecycle stages & active workspaces'
+        subtitle: 'Zoho-model multi-project aggregator, lifecycle stages & active workspaces',
       };
     }
     if (path.startsWith('/crm/leads')) {
       return {
         title: 'Leads Management',
-        subtitle: 'VTiger prospect qualification, lead conversion & activity stream'
+        subtitle: 'VTiger prospect qualification, lead conversion & activity stream',
       };
     }
     if (path.startsWith('/crm/deals') || path === '/deals') {
       return {
         title: 'Deals & Revenue',
-        subtitle: 'Sales pipeline tracking, probability matrix & automated project conversion'
+        subtitle: 'Sales pipeline tracking, probability matrix & automated project conversion',
       };
     }
     if (path.startsWith('/crm/accounts')) {
       return {
         title: 'Client Accounts',
-        subtitle: 'Account firmographics, health monitoring & Account 360 overview'
+        subtitle: 'Account firmographics, health monitoring & Account 360 overview',
       };
     }
     if (path.startsWith('/crm/contacts')) {
       return {
         title: 'Contacts Directory',
-        subtitle: 'Client stakeholder directory, lifecycle stages & project linkage'
+        subtitle: 'Client stakeholder directory, lifecycle stages & project linkage',
       };
     }
-    if (path === '/gantt') {
+    if (path === '/gantt' || path.includes('/gantt')) {
       return {
-        title: 'Gantt Timeline',
-        subtitle: 'Project milestone scheduling & engineering pathways'
+        title: 'Interactive Gantt Timeline & Critical Path',
+        subtitle: 'Finish-to-start dependency flow, duration bars & critical path calculation',
       };
     }
     if (path === '/mcp') {
       return {
         title: 'MCP Servers & Tools',
-        subtitle: 'Model Context Protocol server management'
-      };
-    }
-    if (path.startsWith('/ppm')) {
-      return {
-        title: 'Project Workspace & Modular AEC Engine',
-        subtitle: 'Phase-gated [SD/DD/CD/CA] delivery, drawings, CA RFIs & admin-modular tabs',
+        subtitle: 'Model Context Protocol server management',
       };
     }
     if (path.includes('/milestones')) {
       return {
         title: 'Project Milestones & Deliverable Gates',
         subtitle: 'Strategic phase delivery gates, dynamic completion percentages & task groups',
-      };
-    }
-    if (path.includes('/gantt')) {
-      return {
-        title: 'Interactive Gantt Timeline & Critical Path',
-        subtitle: 'Finish-to-start dependency flow, duration bars & critical path calculation',
       };
     }
     if (path.includes('/costing')) {
@@ -119,7 +146,8 @@ const AppLayout: React.FC = () => {
     if (path.startsWith('/catalog/quotes')) {
       return {
         title: 'Interactive Quote Builder & Line Items',
-        subtitle: 'Commercial quotations, business & client details, itemised scope & pricing, terms, and quote-to-invoice conversion',
+        subtitle:
+          'Commercial quotations, business & client details, itemised scope & pricing, terms, and quote-to-invoice conversion',
       };
     }
     if (path.startsWith('/catalog/invoices')) {
@@ -128,7 +156,7 @@ const AppLayout: React.FC = () => {
         subtitle: 'SARS tax invoices, itemised scope & pricing, payment tracking & due dates',
       };
     }
-    if (path.startsWith('/pm') || (path.startsWith('/projects/') && !path.includes('/costing') && !path.includes('/milestones') && !path.includes('/gantt'))) {
+    if (path.startsWith('/ppm') || path.startsWith('/pm') || path.startsWith('/projects/')) {
       return {
         title: 'Project Workspace & Modular AEC Engine',
         subtitle: 'Phase-gated [SD/DD/CD/CA] delivery, drawings, CA RFIs & admin-modular tabs',
@@ -141,21 +169,23 @@ const AppLayout: React.FC = () => {
       };
     }
     if (path.startsWith('/social')) {
+      const socialMeta = getModuleMeta('social');
       return {
-        title: 'Organic Social Engagement & Listening',
-        subtitle: 'Brand sentiment intelligence, multi-platform mention triage, thread replies & CRM escalation'
+        title: socialMeta.label,
+        subtitle: socialMeta.description,
       };
     }
     if (path.startsWith('/settings/automation/forms')) {
       return {
         title: 'Web Forms & Workflow Routing',
-        subtitle: 'Dynamic web forms with full conditional logic matrix and automated routing to CRM & Projects'
+        subtitle:
+          'Dynamic web forms with full conditional logic matrix and automated routing to CRM & Projects',
       };
     }
     if (path.startsWith('/settings')) {
       return {
         title: 'Settings & Administration Hub',
-        subtitle: 'Tenant-isolated VTiger administration, workflows, schemas & access control'
+        subtitle: 'Tenant-isolated VTiger administration, workflows, schemas & access control',
       };
     }
     if (path === '/scheduler') {
@@ -166,50 +196,11 @@ const AppLayout: React.FC = () => {
     }
     return {
       title: 'System Overview',
-      subtitle: 'Antigravity 2.0 dual-wield command center'
+      subtitle: 'Antigravity 2.0 dual-wield command center',
     };
   };
 
-  const isPublicFormRoute = location.pathname.startsWith('/forms/') || location.pathname.startsWith('/public/forms/');
-  const isPublicBookingRoute = location.pathname.startsWith('/book/');
-
   const { title, subtitle } = getPageInfo();
-
-  if (isPublicBookingRoute) {
-    return (
-      <Routes>
-        <Route path="/book/:hostId/:slug" element={<PublicBookingPage />} />
-        <Route path="/book/:slug" element={<PublicBookingPage />} />
-      </Routes>
-    );
-  }
-
-  if (isPublicFormRoute) {
-    return (
-      <Routes>
-        <Route path="/forms/:formId" element={<PublicWebFormPage />} />
-        <Route path="/public/forms/:formId" element={<PublicWebFormPage />} />
-      </Routes>
-    );
-  }
-
-  if (authLoading) {
-    return (
-      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-slate-100 space-y-4">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
-        <p className="text-xs text-slate-400 font-mono">Initializing Antigravity 2.0 Platform & Secure Auth...</p>
-      </div>
-    );
-  }
-
-  if (isAuthRoute) {
-    return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-      </Routes>
-    );
-  }
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-950 text-slate-100">
@@ -244,42 +235,32 @@ const AppLayout: React.FC = () => {
               </div>
             </div>
           ) : (
-            <Routes>
-              <Route path="/" element={<DashboardPage />} />
-              <Route path="/projects" element={<ProjectsPage />} />
-              <Route path="/portfolio" element={<ProjectsPage />} />
-              <Route path="/projects/:id" element={<ProjectWorkspace />} />
-              <Route path="/projects/:id/workspace" element={<ProjectWorkspace />} />
-              <Route path="/projects/:id/*" element={<ProjectWorkspace />} />
-              <Route path="/projects/costing" element={<Navigate to="/projects" replace />} />
-              <Route path="/projects/milestones" element={<Navigate to="/projects" replace />} />
-              <Route path="/projects/gantt" element={<ProjectWorkspace />} />
-              <Route path="/gantt" element={<ProjectWorkspace />} />
+            <Suspense fallback={<FullScreenFallback />}>
+              <Routes>
+                <Route path="/" element={<DashboardPage />} />
+                <Route path="/projects" element={<ProjectsPage />} />
+                <Route path="/portfolio" element={<ProjectsPage />} />
+                <Route path="/projects/:id" element={<ProjectWorkspace />} />
+                <Route path="/projects/:id/workspace" element={<ProjectWorkspace />} />
+                <Route path="/projects/:id/*" element={<ProjectWorkspace />} />
+                <Route path="/projects/costing" element={<Navigate to="/projects" replace />} />
+                <Route path="/projects/milestones" element={<Navigate to="/projects" replace />} />
+                <Route path="/projects/gantt" element={<ProjectWorkspace />} />
+                <Route path="/gantt" element={<ProjectWorkspace />} />
 
-              {/* General Project Management Routes */}
-              {renderPmRoutes()}
+                {renderPmRoutes()}
+                {renderPpmRoutes()}
+                {renderCrmRoutes()}
+                {renderCatalogRoutes()}
 
-              {/* Enterprise PPM Routes */}
-              {renderPpmRoutes()}
+                <Route path="/scheduler" element={<SchedulerPage />} />
+                <Route path="/social" element={<SocialListeningHub />} />
+                <Route path="/mcp" element={<McpServersPage />} />
+                <Route path="/forms" element={<Navigate to="/settings/automation/forms" replace />} />
 
-              {/* VTiger-Style Dynamic CRM Entity Routes */}
-              {renderCrmRoutes()}
-
-              {/* Products & Services Catalog Routes */}
-              {renderCatalogRoutes()}
-
-              <Route path="/scheduler" element={<SchedulerPage />} />
-              <Route path="/social" element={<SocialListeningHub />} />
-              <Route path="/portal" element={<Navigate to="/catalog/invoices" replace />} />
-              <Route path="/portal/invoices" element={<Navigate to="/catalog/invoices" replace />} />
-              <Route path="/portal/invoices/:id" element={<Navigate to="/catalog/invoices" replace />} />
-              <Route path="/portal/*" element={<Navigate to="/catalog/invoices" replace />} />
-              <Route path="/mcp" element={<McpServersPage />} />
-              <Route path="/forms" element={<Navigate to="/settings/automation/forms" replace />} />
-
-              {/* VTiger-Style Settings & Administration Hub */}
-              {renderSettingsRoutes()}
-            </Routes>
+                {renderSettingsRoutes()}
+              </Routes>
+            </Suspense>
           )}
         </main>
       </div>
@@ -287,10 +268,87 @@ const AppLayout: React.FC = () => {
   );
 };
 
+const RootRouter: React.FC = () => {
+  const location = useLocation();
+  const { loading: authLoading } = useAuth();
+
+  const isClientPortalRoute =
+    location.pathname === '/portal' || location.pathname.startsWith('/portal/');
+  const isPublicBookingRoute = location.pathname.startsWith('/book/');
+  const isPublicFormRoute =
+    location.pathname.startsWith('/forms/') || location.pathname.startsWith('/public/forms/');
+  const isAuthRoute = location.pathname === '/login' || location.pathname === '/register';
+
+  if (isClientPortalRoute) {
+    return (
+      <Suspense fallback={<FullScreenFallback label="Loading Client Portal..." />}>
+        <Routes>
+          <Route path="/portal" element={<ClientPortalLayout />} />
+          <Route path="/portal/*" element={<ClientPortalLayout />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
+  if (isPublicBookingRoute) {
+    return (
+      <Suspense fallback={<FullScreenFallback label="Loading Booking Calendar..." />}>
+        <Routes>
+          <Route path="/book/:hostId/:slug" element={<PublicBookingPage />} />
+          <Route path="/book/:slug" element={<PublicBookingPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
+  if (isPublicFormRoute) {
+    return (
+      <Suspense fallback={<FullScreenFallback label="Loading Form..." />}>
+        <Routes>
+          <Route path="/forms/:formId" element={<PublicWebFormPage />} />
+          <Route path="/public/forms/:formId" element={<PublicWebFormPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
+  if (isAuthRoute) {
+    return (
+      <Suspense fallback={<FullScreenFallback label="Loading Sign-In..." />}>
+        <Routes>
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+        </Routes>
+      </Suspense>
+    );
+  }
+
+  if (authLoading) {
+    return (
+      <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-slate-100 space-y-4">
+        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+        <p className="text-xs text-slate-400 font-mono">
+          Initializing Antigravity 2.0 Platform &amp; Secure Auth...
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <CurrencyProvider>
+      <SettingsProvider>
+        <ProjectProvider>
+          <StaffWorkspaceShell />
+        </ProjectProvider>
+      </SettingsProvider>
+    </CurrencyProvider>
+  );
+};
+
 export const App: React.FC = () => {
   return (
     <BrowserRouter>
-      <AppLayout />
+      <RootRouter />
     </BrowserRouter>
   );
 };

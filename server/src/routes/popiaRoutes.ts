@@ -12,6 +12,11 @@ import {
   setOffshoreAiProcessing,
 } from '../utils/tenantConfig.js';
 import { runPopiaRetentionSweep } from '../workers/popiaWorker.js';
+import {
+  insertChainedPopiaAuditLog,
+  verifyAuditChain,
+  verifySystemAuditTrailChain,
+} from '../services/auditIntegrityService.js';
 
 export const popiaRouter = Router();
 
@@ -199,19 +204,17 @@ popiaRouter.put('/policies', async (req: Request, res: Response) => {
         results.push(upserted);
       }
 
-      await tx.popiaAuditLog.create({
-        data: {
-          tenantId: tenantUuid,
-          actorUserId: req.user!.userId,
-          actorAgent: 'human',
-          action: 'CONSENT_CHANGE',
-          entityType: 'popia_retention_policy',
-          entityId: items.map((i) => i.moduleName).join(','),
-          fieldsAccessed: {
-            updatedModules: items,
-          },
-          ipAddress,
+      await insertChainedPopiaAuditLog(tx, {
+        tenantId: tenantUuid,
+        actorUserId: req.user!.userId,
+        actorAgent: 'human',
+        action: 'CONSENT_CHANGE',
+        entityType: 'popia_retention_policy',
+        entityId: items.map((i) => i.moduleName).join(','),
+        fieldsAccessed: {
+          updatedModules: items,
         },
+        ipAddress,
       });
 
       return results;
@@ -276,6 +279,55 @@ popiaRouter.get('/audit-logs', async (req: Request, res: Response) => {
   } catch (err: any) {
     res.status(err.status || 500).json({
       error: err.message || 'Failed to fetch immutable POPIA audit logs.',
+    });
+  }
+});
+
+/**
+ * GET /api/v1/compliance/popia/audit-logs/verify
+ * On-demand cryptographic SHA-256 hash-chain integrity proof for Information Officers & Admins.
+ * Query params: fromDate (ISO), toDate (ISO), scope ('popia' | 'system' | 'both', default 'popia')
+ */
+popiaRouter.get('/audit-logs/verify', async (req: Request, res: Response) => {
+  try {
+    const tenantId = req.user!.tenantId;
+    const fromDate =
+      typeof req.query.fromDate === 'string' && req.query.fromDate.trim()
+        ? req.query.fromDate.trim()
+        : null;
+    const toDate =
+      typeof req.query.toDate === 'string' && req.query.toDate.trim()
+        ? req.query.toDate.trim()
+        : null;
+    const scope =
+      typeof req.query.scope === 'string' ? req.query.scope.trim().toLowerCase() : 'popia';
+
+    if (scope === 'system') {
+      const result = await verifySystemAuditTrailChain(tenantId, fromDate, toDate);
+      res.json(result);
+      return;
+    }
+
+    if (scope === 'both') {
+      const [popia, system] = await Promise.all([
+        verifyAuditChain(tenantId, fromDate, toDate),
+        verifySystemAuditTrailChain(tenantId, fromDate, toDate),
+      ]);
+      res.json({
+        valid: popia.valid && system.valid,
+        popia,
+        system,
+        verifiedAt: new Date().toISOString(),
+      });
+      return;
+    }
+
+    const result = await verifyAuditChain(tenantId, fromDate, toDate);
+    res.json(result);
+  } catch (err: any) {
+    const isBadDate = /Invalid (fromDate|toDate)/i.test(err?.message || '');
+    res.status(isBadDate ? 400 : err.status || 500).json({
+      error: err.message || 'Failed to verify POPIA audit log hash chain.',
     });
   }
 });
@@ -409,21 +461,19 @@ popiaRouter.post('/consents', async (req: Request, res: Response) => {
         },
       });
 
-      await tx.popiaAuditLog.create({
-        data: {
-          tenantId: tenantUuid,
-          actorUserId: req.user!.userId,
-          actorAgent: 'human',
-          action: 'CONSENT_CHANGE',
-          entityType: parsed.data.subjectType,
-          entityId: parsed.data.subjectId,
-          fieldsAccessed: {
-            purpose: parsed.data.purpose,
-            lawfulBasis: parsed.data.lawfulBasis,
-            granted: parsed.data.granted,
-          },
-          ipAddress,
+      await insertChainedPopiaAuditLog(tx, {
+        tenantId: tenantUuid,
+        actorUserId: req.user!.userId,
+        actorAgent: 'human',
+        action: 'CONSENT_CHANGE',
+        entityType: parsed.data.subjectType,
+        entityId: parsed.data.subjectId,
+        fieldsAccessed: {
+          purpose: parsed.data.purpose,
+          lawfulBasis: parsed.data.lawfulBasis,
+          granted: parsed.data.granted,
         },
+        ipAddress,
       });
 
       return created;
@@ -491,20 +541,18 @@ popiaRouter.put('/ai-governance', async (req: Request, res: Response) => {
     );
 
     await withPopiaRlsTx(tenantId, async (tx, tenantUuid) => {
-      await tx.popiaAuditLog.create({
-        data: {
-          tenantId: tenantUuid,
-          actorUserId: req.user!.userId,
-          actorAgent: 'Auditor',
-          action: 'CONSENT_CHANGE',
-          entityType: 'mcp_ai_governance',
-          entityId: tenantId,
-          fieldsAccessed: {
-            allowOffshoreAiProcessing: parsed.data.allowOffshoreAiProcessing,
-            popiaSection: 'Section 72',
-          },
-          ipAddress: resolveClientIp(req),
+      await insertChainedPopiaAuditLog(tx, {
+        tenantId: tenantUuid,
+        actorUserId: req.user!.userId,
+        actorAgent: 'Auditor',
+        action: 'CONSENT_CHANGE',
+        entityType: 'mcp_ai_governance',
+        entityId: tenantId,
+        fieldsAccessed: {
+          allowOffshoreAiProcessing: parsed.data.allowOffshoreAiProcessing,
+          popiaSection: 'Section 72',
         },
+        ipAddress: resolveClientIp(req),
       });
     });
 

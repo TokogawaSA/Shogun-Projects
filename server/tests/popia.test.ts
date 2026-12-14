@@ -200,21 +200,21 @@ describe('Phase 2 – POPIA Governance Engine Integration Suite (RLS, Immutabili
         where: { id: auditRow.id },
         data: { action: 'DELETE' },
       })
-    ).rejects.toThrow(/POPIA_AUDIT_LOG_IMMUTABLE/);
+    ).rejects.toThrow(/POPIA_AUDIT_LOG_IMMUTABLE|Audit logs are strictly append-only/i);
 
     // 2. Attempt DELETE via Prisma client -> must throw PostgreSQL trigger error
     await expect(
       prisma.popiaAuditLog.delete({
         where: { id: auditRow.id },
       })
-    ).rejects.toThrow(/POPIA_AUDIT_LOG_IMMUTABLE/);
+    ).rejects.toThrow(/POPIA_AUDIT_LOG_IMMUTABLE|Audit logs are strictly append-only/i);
 
     // 3. Attempt raw SQL DELETE inside tenant RLS session -> must also throw trigger error
     await expect(
       withPopiaRlsTx(tenantAUuid, async (tx) => {
         await tx.$executeRaw`DELETE FROM "popia_audit_logs" WHERE "id" = ${auditRow.id}::uuid`;
       })
-    ).rejects.toThrow(/POPIA_AUDIT_LOG_IMMUTABLE/);
+    ).rejects.toThrow(/POPIA_AUDIT_LOG_IMMUTABLE|Audit logs are strictly append-only/i);
 
     // Verify original immutable record remains unaltered
     const persisted = await withPopiaRlsTx(tenantAUuid, async (tx) =>

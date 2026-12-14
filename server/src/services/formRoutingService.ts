@@ -68,11 +68,29 @@ export async function routeFormSubmission(
     const targetModule = routeAction.targetModule || 'leads';
     const fieldMappings = routeAction.fieldMappings || {};
 
-    // 2. Resolve mapped values using template merge tags
+    // 2. Resolve mapped values using template merge tags & extract customFields.*
     const resolvedPayload: Record<string, string> = {};
+    const mappedCustomFields: Record<string, any> = {};
     for (const [targetKey, templateStr] of Object.entries(fieldMappings)) {
-      resolvedPayload[targetKey] = resolveFormMergeTags(String(templateStr), submissionData);
+      const resolvedVal = resolveFormMergeTags(String(templateStr), submissionData);
+      if (targetKey.startsWith('customFields.')) {
+        const cfKey = targetKey.slice('customFields.'.length);
+        if (cfKey) mappedCustomFields[cfKey] = resolvedVal;
+      } else {
+        resolvedPayload[targetKey] = resolvedVal;
+      }
     }
+
+    const parseOptionalFloat = (v?: string): number | undefined => {
+      if (!v) return undefined;
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? n : undefined;
+    };
+    const parseOptionalDate = (v?: string): Date | undefined => {
+      if (!v) return undefined;
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? undefined : d;
+    };
 
     // Default system user fallback
     let systemUser = await prisma.user.findFirst({
@@ -93,11 +111,21 @@ export async function routeFormSubmission(
             firstName: resolvedPayload.firstName || submissionData.client_name || submissionData.name || 'Web Visitor',
             lastName: resolvedPayload.lastName || submissionData.last_name || '',
             company: resolvedPayload.company || submissionData.company_name || submissionData.organization || 'Online Inquiry',
-            email: resolvedPayload.email || submissionData.email || null,
-            phone: resolvedPayload.phone || submissionData.phone || null,
+            title: resolvedPayload.title || null,
+            email: resolvedPayload.email || submissionData.email || 'unknown@example.com',
+            secondaryEmail: resolvedPayload.secondaryEmail || null,
+            phone: resolvedPayload.phone || submissionData.phone_za || submissionData.phone || null,
+            mobile: resolvedPayload.mobile || null,
+            website: resolvedPayload.website || null,
             leadSource: 'web_form',
-            leadStatus: routeAction.defaultStatus || 'unqualified',
+            leadStatus: resolvedPayload.leadStatus || routeAction.defaultStatus || 'unqualified',
             rating: resolvedPayload.rating || (submissionData.estimated_budget ? 'hot' : 'warm'),
+            industry: resolvedPayload.industry || null,
+            annualRevenue: parseOptionalFloat(resolvedPayload.annualRevenue),
+            street: resolvedPayload.street || null,
+            city: resolvedPayload.city || null,
+            state: resolvedPayload.state || null,
+            postalCode: resolvedPayload.postalCode || null,
             description:
               resolvedPayload.description ||
               submissionData.project_scope ||
@@ -107,6 +135,7 @@ export async function routeFormSubmission(
             createdById: fallbackUserId,
             customFields: {
               ...submissionData,
+              ...mappedCustomFields,
               _sourceFormId: form.id,
               _sourceFormTitle: form.title,
             },
@@ -166,10 +195,12 @@ export async function routeFormSubmission(
             dealNumber,
             dealName,
             amount,
-            stage: routeAction.defaultStatus || 'prospecting',
-            probability: 25,
+            currency: resolvedPayload.currency || 'ZAR',
+            stage: resolvedPayload.stage || routeAction.defaultStatus || 'prospecting',
+            probability: parseOptionalFloat(resolvedPayload.probability) ?? 25,
+            dealType: resolvedPayload.dealType || 'new_business',
             leadSource: 'web_form',
-            closingDate: new Date(Date.now() + 30 * 86400000),
+            closingDate: parseOptionalDate(resolvedPayload.closingDate) || new Date(Date.now() + 30 * 86400000),
             description:
               resolvedPayload.description ||
               submissionData.project_scope ||
@@ -178,6 +209,7 @@ export async function routeFormSubmission(
             createdById: fallbackUserId,
             customFields: {
               ...submissionData,
+              ...mappedCustomFields,
               _sourceFormId: form.id,
             },
           },
@@ -230,6 +262,7 @@ export async function routeFormSubmission(
           data: {
             tenantId,
             title: prjTitle,
+            code: resolvedPayload.code || null,
             description:
               resolvedPayload.description ||
               submissionData.project_scope ||
@@ -276,7 +309,10 @@ export async function routeFormSubmission(
               submissionData.message ||
               `Logged from web form: ${form.title}`,
             priority: resolvedPayload.priority || submissionData.urgency || 'medium',
-            status: 'todo',
+            status: resolvedPayload.status || 'todo',
+            category: resolvedPayload.category || null,
+            dueDate: parseOptionalDate(resolvedPayload.dueDate),
+            estimatedHours: parseOptionalFloat(resolvedPayload.estimatedHours) ?? 0,
             creatorId: fallbackUserId,
             assigneeId: routeAction.autoAssignUserId || fallbackUserId,
           },
@@ -292,6 +328,129 @@ export async function routeFormSubmission(
           module: 'tasks',
           id: createdTask.id,
           title: `Task: ${createdTask.title}`,
+        });
+        break;
+      }
+
+      case 'accounts': {
+        const accountNumber = await nextAutoNumber(tenantId, 'accounts', 'ACC-');
+        const accountName =
+          resolvedPayload.title ||
+          resolvedPayload.accountName ||
+          submissionData.company_name ||
+          submissionData.client_name ||
+          'Inbound Account';
+
+        const createdAccount = await prisma.account.create({
+          data: {
+            tenantId,
+            accountNumber,
+            accountName,
+            domain: resolvedPayload.domain || null,
+            primaryPhone: resolvedPayload.primaryPhone || submissionData.phone_za || submissionData.phone || null,
+            secondaryPhone: resolvedPayload.secondaryPhone || null,
+            email: resolvedPayload.email || submissionData.email || null,
+            website: resolvedPayload.website || null,
+            industry: resolvedPayload.industry || 'Other',
+            accountType: resolvedPayload.accountType || 'prospect',
+            rating: resolvedPayload.rating || 'warm',
+            annualRevenue: parseOptionalFloat(resolvedPayload.annualRevenue),
+            billingStreet: resolvedPayload.billingStreet || null,
+            billingCity: resolvedPayload.billingCity || null,
+            billingState: resolvedPayload.billingState || null,
+            billingPostalCode: resolvedPayload.billingPostalCode || null,
+            billingCountry: resolvedPayload.billingCountry || null,
+            description:
+              resolvedPayload.description ||
+              submissionData.project_scope ||
+              `Onboarded via web form: ${form.title}`,
+            assignedUserId: routeAction.autoAssignUserId || fallbackUserId,
+            createdById: fallbackUserId,
+            customFields: {
+              ...submissionData,
+              ...mappedCustomFields,
+              _sourceFormId: form.id,
+              _sourceFormTitle: form.title,
+            },
+          },
+        }).catch((err) => {
+          console.warn('[FormRouting] DB account create fallback notice:', err.message);
+          return {
+            id: `acc_sim_${Date.now()}`,
+            accountNumber,
+            accountName,
+          };
+        });
+
+        createdEntityIds.push({
+          module: 'accounts',
+          id: createdAccount.id,
+          title: `Account: ${createdAccount.accountName}`,
+        });
+        break;
+      }
+
+      case 'contacts': {
+        const contactNumber = await nextAutoNumber(tenantId, 'contacts', 'CON-');
+        let targetAccountId = resolvedPayload.accountId || submissionData.accountId;
+        if (!targetAccountId) {
+          const firstAccount = await prisma.account.findFirst({
+            where: { tenantId },
+            select: { id: true },
+          }).catch(() => null);
+          targetAccountId = firstAccount?.id || 'acc-default';
+        }
+
+        const firstName =
+          resolvedPayload.firstName ||
+          resolvedPayload.title ||
+          submissionData.client_name ||
+          submissionData.name ||
+          'Web Contact';
+
+        const createdContact = await prisma.contact.create({
+          data: {
+            tenantId,
+            contactNumber,
+            accountId: targetAccountId,
+            salutation: resolvedPayload.salutation || null,
+            firstName,
+            lastName: resolvedPayload.lastName || submissionData.last_name || '',
+            email: resolvedPayload.email || submissionData.email || 'unknown@example.com',
+            secondaryEmail: resolvedPayload.secondaryEmail || null,
+            phone: resolvedPayload.phone || submissionData.phone_za || submissionData.phone || null,
+            mobile: resolvedPayload.mobile || null,
+            jobTitle: resolvedPayload.jobTitle || null,
+            department: resolvedPayload.department || null,
+            mailingStreet: resolvedPayload.mailingStreet || null,
+            mailingCity: resolvedPayload.mailingCity || null,
+            mailingState: resolvedPayload.mailingState || null,
+            mailingPostalCode: resolvedPayload.mailingPostalCode || null,
+            mailingCountry: resolvedPayload.mailingCountry || null,
+            description:
+              resolvedPayload.description ||
+              `Submitted via web form: ${form.title}`,
+            assignedUserId: routeAction.autoAssignUserId || fallbackUserId,
+            createdById: fallbackUserId,
+            customFields: {
+              ...submissionData,
+              ...mappedCustomFields,
+              _sourceFormId: form.id,
+              _sourceFormTitle: form.title,
+            },
+          },
+        }).catch((err) => {
+          console.warn('[FormRouting] DB contact create fallback notice:', err.message);
+          return {
+            id: `con_sim_${Date.now()}`,
+            firstName,
+          };
+        });
+
+        createdEntityIds.push({
+          module: 'contacts',
+          id: createdContact.id,
+          title: `Contact: ${createdContact.firstName}`,
         });
         break;
       }

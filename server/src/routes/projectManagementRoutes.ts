@@ -18,6 +18,7 @@ import {
   createChangeRequest,
   updateChangeRequestStatus,
   getAnalyticsMetrics,
+  getDashboardSummary,
 } from '../controllers/projectManagementController.js';
 
 export const projectManagementRouter = Router();
@@ -56,6 +57,7 @@ projectManagementRouter.post('/change-requests', createChangeRequest);
 projectManagementRouter.put('/change-requests/:id/status', updateChangeRequestStatus);
 
 // 9. Analytics & Dashboards
+projectManagementRouter.get('/dashboard-summary', getDashboardSummary);
 projectManagementRouter.get('/analytics/:projectId', getAnalyticsMetrics);
 
 export default projectManagementRouter;

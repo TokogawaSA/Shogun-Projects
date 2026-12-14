@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { Router, Request, Response, NextFunction } from 'express';
+import { z } from 'zod';
 import {
   summarizeAccountContext,
   generateTasksFromMeetingNotes,
@@ -10,20 +11,42 @@ import {
   appendPopiaAuditLog,
   type PopiaActorAgent,
 } from '../services/popiaDsrService.js';
+import { requireTenantAdmin } from '../middleware/auth.js';
+import { withPopiaRlsTx } from '../utils/popiaTenantRls.js';
+import {
+  mcpRateLimiterMiddleware,
+  MCP_RATE_LIMIT_BURST_CAPACITY,
+  MCP_RATE_LIMIT_REFILL_PER_MINUTE,
+} from '../mcp/mcpRateLimiter.js';
+import {
+  encryptByokApiKey,
+  estimateTokenCount,
+  getOrInitTenantAiQuota,
+  maskByokApiKey,
+  mcpQuotaPreFlightMiddleware,
+  recordMcpExecutionAndMeterCredits,
+  type ByokProvider,
+  type McpAgentActor,
+} from '../mcp/mcpMeteringMiddleware.js';
 
 export const mcpRouter = Router();
 
-const ALLOWED_MCP_AGENTS = new Set<PopiaActorAgent>(['Sentinel', 'Worker', 'Auditor']);
+const ALLOWED_LEDGER_AGENTS = new Set<McpAgentActor>(['Copilot', 'Sentinel', 'Worker', 'Auditor']);
 
-function resolveMcpActorAgent(req: Request, fallback: 'Sentinel' | 'Worker' | 'Auditor'): PopiaActorAgent {
+function resolveMcpAgentActor(req: Request, fallback: McpAgentActor): McpAgentActor {
   const rawAgent =
     (typeof req.headers['x-mcp-agent'] === 'string' ? req.headers['x-mcp-agent'] : '') ||
     (typeof req.body?.actorAgent === 'string' ? req.body.actorAgent : '');
-  const trimmed = rawAgent.trim() as PopiaActorAgent;
-  if (ALLOWED_MCP_AGENTS.has(trimmed)) {
+  const trimmed = rawAgent.trim() as McpAgentActor;
+  if (ALLOWED_LEDGER_AGENTS.has(trimmed)) {
     return trimmed;
   }
   return fallback;
+}
+
+function toPopiaActorAgent(actor: McpAgentActor): PopiaActorAgent {
+  if (actor === 'Copilot') return 'human';
+  return actor;
 }
 
 function resolveClientIp(req: Request): string | null {
@@ -33,6 +56,237 @@ function resolveClientIp(req: Request): string | null {
   }
   return req.ip || null;
 }
+
+// ============================================================================
+// 1. TENANT ADMIN AI GOVERNANCE ENDPOINTS (Accessible even when credits = 0)
+// ============================================================================
+
+const updateByokSchema = z.object({
+  byokEnabled: z.boolean(),
+  byokProvider: z.enum(['OPENAI', 'ANTHROPIC']).nullable().optional(),
+  apiKey: z.string().trim().min(8).max(512).optional(),
+  clearApiKey: z.boolean().optional(),
+});
+
+/**
+ * GET /api/v1/mcp/usage (and /api/mcp/usage)
+ * Restricted to Tenant Administrators (`isTenantAdmin: true`).
+ * Returns monthly credit quota, agent breakdown (Copilot/Sentinel/Worker/Auditor),
+ * BYOK status (with masked key), and recent ledger entries.
+ */
+mcpRouter.get('/usage', requireTenantAdmin, async (req: Request, res: Response) => {
+  try {
+    const tenantId = (req.user || req.tenantContext)!.tenantId;
+    const quota = await getOrInitTenantAiQuota(tenantId);
+
+    const { ledgerRows, agentBreakdown } = await withPopiaRlsTx(
+      tenantId,
+      async (tx, tenantUuid) => {
+        const periodRows = await tx.mcpExecutionLedger.findMany({
+          where: {
+            tenantId: tenantUuid,
+            createdAt: {
+              gte: quota.billingPeriodStart,
+              lt: quota.billingPeriodEnd,
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 250,
+        });
+
+        const breakdown: Record<
+          McpAgentActor,
+          {
+            executions: number;
+            creditsCharged: number;
+            promptTokens: number;
+            completionTokens: number;
+            redactedFieldCount: number;
+          }
+        > = {
+          Copilot: {
+            executions: 0,
+            creditsCharged: 0,
+            promptTokens: 0,
+            completionTokens: 0,
+            redactedFieldCount: 0,
+          },
+          Sentinel: {
+            executions: 0,
+            creditsCharged: 0,
+            promptTokens: 0,
+            completionTokens: 0,
+            redactedFieldCount: 0,
+          },
+          Worker: {
+            executions: 0,
+            creditsCharged: 0,
+            promptTokens: 0,
+            completionTokens: 0,
+            redactedFieldCount: 0,
+          },
+          Auditor: {
+            executions: 0,
+            creditsCharged: 0,
+            promptTokens: 0,
+            completionTokens: 0,
+            redactedFieldCount: 0,
+          },
+        };
+
+        for (const row of periodRows) {
+          const key: McpAgentActor = ALLOWED_LEDGER_AGENTS.has(row.agentActor as McpAgentActor)
+            ? (row.agentActor as McpAgentActor)
+            : 'Copilot';
+          breakdown[key].executions += 1;
+          breakdown[key].creditsCharged += row.creditsCharged;
+          breakdown[key].promptTokens += row.promptTokens;
+          breakdown[key].completionTokens += row.completionTokens;
+          breakdown[key].redactedFieldCount += row.redactedFieldCount;
+        }
+
+        return {
+          ledgerRows: periodRows.slice(0, 25),
+          agentBreakdown: breakdown,
+        };
+      }
+    );
+
+    const totalPool = quota.monthlyCreditsIncluded + quota.topUpCreditsBalance;
+    const remainingCredits = Math.max(0, totalPool - quota.creditsUsed);
+    const utilizationPercent = Math.min(
+      100,
+      Math.round((quota.creditsUsed / Math.max(1, quota.monthlyCreditsIncluded)) * 100)
+    );
+
+    res.json({
+      quota: {
+        id: quota.id,
+        tenantId: quota.tenantId,
+        billingPeriodStart: quota.billingPeriodStart.toISOString(),
+        billingPeriodEnd: quota.billingPeriodEnd.toISOString(),
+        monthlyCreditsIncluded: quota.monthlyCreditsIncluded,
+        creditsUsed: quota.creditsUsed,
+        topUpCreditsBalance: quota.topUpCreditsBalance,
+        remainingCredits,
+        utilizationPercent,
+        alert80PercentSent: quota.alert80PercentSent,
+      },
+      byok: {
+        byokEnabled: quota.byokEnabled,
+        byokProvider: quota.byokProvider as ByokProvider | null,
+        hasEncryptedKey: Boolean(quota.encryptedByokApiKey),
+        maskedApiKey: maskByokApiKey(quota.encryptedByokApiKey),
+      },
+      rateLimits: {
+        burstCapacity: MCP_RATE_LIMIT_BURST_CAPACITY,
+        refillRatePerMinute: MCP_RATE_LIMIT_REFILL_PER_MINUTE,
+      },
+      agentBreakdown,
+      recentExecutions: ledgerRows,
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      error: 'Failed to load MCP AI usage and credit telemetry.',
+      ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
+    });
+  }
+});
+
+/**
+ * PUT /api/v1/mcp/byok (and /api/mcp/byok)
+ * Restricted to Tenant Administrators (`isTenantAdmin: true`).
+ * Configures Bring-Your-Own-Key (BYOK) provider & AES-256-GCM encrypted API key.
+ * Note: POPIA Section 72 `piiRedactor.sanitize()` remains unconditionally active even when BYOK is enabled.
+ */
+mcpRouter.put('/byok', requireTenantAdmin, async (req: Request, res: Response) => {
+  try {
+    const parsed = updateByokSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'Invalid BYOK configuration payload.',
+        details: parsed.error.flatten(),
+      });
+      return;
+    }
+
+    const tenantId = (req.user || req.tenantContext)!.tenantId;
+    const current = await getOrInitTenantAiQuota(tenantId);
+
+    const { byokEnabled, byokProvider, apiKey, clearApiKey } = parsed.data;
+    const nextProvider =
+      byokProvider !== undefined ? byokProvider : (current.byokProvider as ByokProvider | null);
+    let nextEncryptedKey = current.encryptedByokApiKey;
+
+    if (clearApiKey) {
+      nextEncryptedKey = null;
+    } else if (apiKey) {
+      nextEncryptedKey = encryptByokApiKey(apiKey);
+    }
+
+    if (byokEnabled) {
+      if (!nextProvider) {
+        res.status(400).json({
+          error: 'byokProvider ("OPENAI" or "ANTHROPIC") is required when enabling BYOK.',
+        });
+        return;
+      }
+      if (!nextEncryptedKey) {
+        res.status(400).json({
+          error: 'An API key must be supplied or already stored before enabling BYOK.',
+        });
+        return;
+      }
+    }
+
+    const updated = await withPopiaRlsTx(tenantId, async (tx, tenantUuid) => {
+      return tx.tenantAiQuota.update({
+        where: { tenantId: tenantUuid },
+        data: {
+          byokEnabled,
+          byokProvider: nextProvider,
+          encryptedByokApiKey: nextEncryptedKey,
+        },
+      });
+    });
+
+    await appendPopiaAuditLog({
+      tenantId,
+      actorUserId: (req.user || req.tenantContext)?.userId ?? null,
+      actorAgent: 'Auditor',
+      action: 'CONSENT_CHANGE',
+      entityType: 'tenant_ai_quota_byok',
+      entityId: updated.id,
+      fieldsAccessed: {
+        byokEnabled: updated.byokEnabled,
+        byokProvider: updated.byokProvider,
+        apiKeyRotated: Boolean(apiKey),
+        apiKeyCleared: Boolean(clearApiKey),
+        popiaRedactionRemainsEnforced: true,
+      },
+      ipAddress: resolveClientIp(req),
+    });
+
+    res.json({
+      success: true,
+      byok: {
+        byokEnabled: updated.byokEnabled,
+        byokProvider: updated.byokProvider as ByokProvider | null,
+        hasEncryptedKey: Boolean(updated.encryptedByokApiKey),
+        maskedApiKey: maskByokApiKey(updated.encryptedByokApiKey),
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({
+      error: 'Failed to update BYOK configuration.',
+      ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
+    });
+  }
+});
+
+// ============================================================================
+// 2. POPIA SECTION 72 CONSENT + TOKEN-BUCKET RATE LIMIT + CREDIT QUOTA GUARDS
+// ============================================================================
 
 /**
  * POPIA Section 72 Cross-Border AI Guard Middleware.
@@ -71,19 +325,22 @@ export async function enforceOffshoreAiConsentGuard(
 }
 
 mcpRouter.use(enforceOffshoreAiConsentGuard);
+mcpRouter.use(mcpRateLimiterMiddleware());
+mcpRouter.use(mcpQuotaPreFlightMiddleware);
 
 /**
  * Wrap any MCP tool execution with:
- * 1. Inbound request body PII sanitization (`piiRedactor.sanitize`)
+ * 1. Unconditional inbound PII sanitization (`piiRedactor.sanitize`) — even when BYOK is enabled
  * 2. Tool execution with shared `requestId`
  * 3. Outbound response re-hydration (`piiRedactor.rehydrate`)
- * 4. Immutable `PopiaAuditLog` recording (`actorAgent: 'Sentinel' | 'Worker' | 'Auditor'`, `action: 'READ_PII'`)
+ * 4. Post-flight credit metering & `McpExecutionLedger` persistence (+ 80% admin warning)
+ * 5. Immutable `PopiaAuditLog` recording (`action: 'READ_PII'`)
  */
 async function executeGuardedMcpTool<T extends Record<string, any>>(params: {
   req: Request;
   res: Response;
   toolName: string;
-  defaultAgent: 'Sentinel' | 'Worker' | 'Auditor';
+  defaultAgent: McpAgentActor;
   entityType: string;
   primaryEntityId: string;
   successStatus?: number;
@@ -92,10 +349,12 @@ async function executeGuardedMcpTool<T extends Record<string, any>>(params: {
   const { req, res, toolName, defaultAgent, entityType, primaryEntityId } = params;
   const tenantId = (req.user || req.tenantContext)!.tenantId;
   const userId = (req.user || req.tenantContext)?.userId ?? null;
-  const actorAgent = resolveMcpActorAgent(req, defaultAgent);
+  const agentActor = resolveMcpAgentActor(req, defaultAgent);
   const requestId = crypto.randomUUID();
+  const startedAtMs = req.mcpQuotaContext?.startedAtMs ?? Date.now();
+  const usedByok = Boolean(req.mcpQuotaContext?.usedByok);
 
-  // 1. Sanitize request payload before passing to LLM-backed MCP pipeline
+  // 1. Unconditionally sanitize request payload before passing to LLM-backed MCP pipeline (POPIA s72)
   const inboundRedaction = await piiRedactor.sanitize(tenantId, req.body || {}, requestId);
 
   // 2. Run MCP tool (which also sanitizes DB-fetched CRM context under the same requestId)
@@ -115,11 +374,34 @@ async function executeGuardedMcpTool<T extends Record<string, any>>(params: {
     ])
   );
 
-  // 4. Record immutable POPIA PII access audit entry
+  const totalRedactedFields =
+    inboundRedaction.redactionCount + (hydratedResult.redactionMeta?.redactionCount || 0);
+
+  const { processedEntityIds: _internalIds, redactionMeta: _internalMeta, ...publicPayload } =
+    hydratedResult;
+
+  // 4. Post-flight token & credit metering + ledger persistence
+  const promptTokens = estimateTokenCount(inboundRedaction.sanitized);
+  const completionTokens = estimateTokenCount(publicPayload);
+  const latencyMs = Math.max(1, Date.now() - startedAtMs);
+
+  await recordMcpExecutionAndMeterCredits({
+    tenantId,
+    userId,
+    agentActor,
+    toolName,
+    promptTokens,
+    completionTokens,
+    usedByok,
+    redactedFieldCount: totalRedactedFields,
+    latencyMs,
+  });
+
+  // 5. Record immutable POPIA PII access audit entry
   await appendPopiaAuditLog({
     tenantId,
     actorUserId: userId,
-    actorAgent,
+    actorAgent: toPopiaActorAgent(agentActor),
     action: 'READ_PII',
     entityType,
     entityId: primaryEntityId,
@@ -128,20 +410,17 @@ async function executeGuardedMcpTool<T extends Record<string, any>>(params: {
       requestId,
       processedEntityIds,
       redactionCategories: categories,
-      redactionCount:
-        inboundRedaction.redactionCount + (hydratedResult.redactionMeta?.redactionCount || 0),
+      redactionCount: totalRedactedFields,
+      usedByok,
     },
     ipAddress: resolveClientIp(req),
   });
-
-  const { processedEntityIds: _internalIds, redactionMeta: _internalMeta, ...publicPayload } =
-    hydratedResult;
 
   res.status(params.successStatus ?? 200).json(publicPayload);
 }
 
 /**
- * POST /api/mcp/summarize-account
+ * POST /api/v1/mcp/summarize-account (and /api/mcp/summarize-account)
  */
 mcpRouter.post('/summarize-account', async (req: Request, res: Response) => {
   try {
@@ -175,7 +454,7 @@ mcpRouter.post('/summarize-account', async (req: Request, res: Response) => {
 });
 
 /**
- * POST /api/mcp/generate-tasks
+ * POST /api/v1/mcp/generate-tasks (and /api/mcp/generate-tasks)
  */
 mcpRouter.post('/generate-tasks', async (req: Request, res: Response) => {
   try {

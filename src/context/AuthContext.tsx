@@ -1,5 +1,17 @@
-import React, { createContext, useContext, useEffect, useState, ReactNode, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  ReactNode,
+  useCallback,
+  useMemo,
+} from 'react';
 import { apiClient, TOKEN_STORAGE_KEY } from '../services/api';
+import {
+  ACTIVE_TENANT_STORAGE_KEY,
+  purgeTenantBrowserCaches,
+} from '../lib/offlineSync/idbPersister';
 import { UserProfile, UserRole } from '../types';
 
 export interface TenantInfo {
@@ -26,9 +38,13 @@ export interface AuthContextType {
     industry?: string;
   }) => Promise<any>;
   logout: () => void;
-  // Aliases for seamless backward compatibility
   signInWithEmail: (email: string, pass: string) => Promise<any>;
-  signUpWithEmail: (email: string, pass: string, displayName?: string, role?: UserRole) => Promise<any>;
+  signUpWithEmail: (
+    email: string,
+    pass: string,
+    displayName?: string,
+    role?: UserRole
+  ) => Promise<any>;
   signInWithGoogle: () => Promise<any>;
   signOut: () => Promise<void>;
 }
@@ -39,6 +55,18 @@ interface AuthProviderProps {
   children: ReactNode;
 }
 
+function isExternalUnauthenticatedPath(): boolean {
+  if (typeof window === 'undefined') return false;
+  const p = window.location.pathname;
+  return (
+    p === '/portal' ||
+    p.startsWith('/portal/') ||
+    p.startsWith('/book/') ||
+    p.startsWith('/forms/') ||
+    p.startsWith('/public/forms/')
+  );
+}
+
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [tenant, setTenant] = useState<TenantInfo | null>(null);
@@ -46,6 +74,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [loading, setLoading] = useState<boolean>(true);
 
   const checkAuth = useCallback(async () => {
+    if (isExternalUnauthenticatedPath()) {
+      setLoading(false);
+      return;
+    }
+
     const storedToken = localStorage.getItem(TOKEN_STORAGE_KEY);
     if (!storedToken) {
       setUser(null);
@@ -57,6 +90,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       const data = await apiClient.get<{ user: any; tenant: any }>('/auth/me');
       if (data && data.user) {
+        if (data.user.tenantId) {
+          localStorage.setItem(ACTIVE_TENANT_STORAGE_KEY, data.user.tenantId);
+        }
         setUser({
           uid: data.user.id,
           email: data.user.email,
@@ -72,12 +108,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         setToken(storedToken);
       } else {
         localStorage.removeItem(TOKEN_STORAGE_KEY);
+        void purgeTenantBrowserCaches();
         setUser(null);
         setTenant(null);
       }
     } catch (err) {
       console.warn('[AuthContext] Session token invalid or expired:', err);
       localStorage.removeItem(TOKEN_STORAGE_KEY);
+      void purgeTenantBrowserCaches();
       setUser(null);
       setTenant(null);
     } finally {
@@ -86,9 +124,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    checkAuth();
+    void checkAuth();
 
-    // Listen for unauthorized interceptor events
     const handleUnauthorized = () => {
       setUser(null);
       setTenant(null);
@@ -101,7 +138,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     };
   }, [checkAuth]);
 
-  const login = async (email: string, pass: string) => {
+  const login = useCallback(async (email: string, pass: string) => {
     setLoading(true);
     try {
       const res = await apiClient.post<{
@@ -111,7 +148,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }>('/auth/login', { email, password: pass });
 
       if (res.token) {
+        const prevTenant = localStorage.getItem(ACTIVE_TENANT_STORAGE_KEY);
+        if (prevTenant && prevTenant !== res.user.tenantId) {
+          await purgeTenantBrowserCaches();
+        }
         localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
+        if (res.user?.tenantId) {
+          localStorage.setItem(ACTIVE_TENANT_STORAGE_KEY, res.user.tenantId);
+        }
         setToken(res.token);
         setUser({
           uid: res.user.id,
@@ -130,101 +174,126 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
-  const register = async (payload: {
-    email: string;
-    password: string;
-    displayName: string;
-    tenantName: string;
-    domain?: string;
-    industry?: string;
-  }) => {
-    setLoading(true);
-    try {
-      const res = await apiClient.post<{
-        token: string;
-        user: any;
-        tenant: any;
-      }>('/auth/register', payload);
+  const register = useCallback(
+    async (payload: {
+      email: string;
+      password: string;
+      displayName: string;
+      tenantName: string;
+      domain?: string;
+      industry?: string;
+    }) => {
+      setLoading(true);
+      try {
+        const res = await apiClient.post<{
+          token: string;
+          user: any;
+          tenant: any;
+        }>('/auth/register', payload);
 
-      if (res.token) {
-        localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
-        setToken(res.token);
-        setUser({
-          uid: res.user.id,
-          email: res.user.email,
-          displayName: res.user.displayName,
-          role: res.user.role,
-          createdAt: new Date().toISOString(),
-          tenantId: res.user.tenantId,
-          isTenantAdmin: Boolean(res.user.isTenantAdmin),
-          profileId: res.user.profileId,
-        });
-        setTenant(res.tenant || null);
+        if (res.token) {
+          await purgeTenantBrowserCaches();
+          localStorage.setItem(TOKEN_STORAGE_KEY, res.token);
+          if (res.user?.tenantId) {
+            localStorage.setItem(ACTIVE_TENANT_STORAGE_KEY, res.user.tenantId);
+          }
+          setToken(res.token);
+          setUser({
+            uid: res.user.id,
+            email: res.user.email,
+            displayName: res.user.displayName,
+            role: res.user.role,
+            createdAt: new Date().toISOString(),
+            tenantId: res.user.tenantId,
+            isTenantAdmin: Boolean(res.user.isTenantAdmin),
+            profileId: res.user.profileId,
+          });
+          setTenant(res.tenant || null);
+        }
+        return res;
+      } finally {
+        setLoading(false);
       }
-      return res;
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    []
+  );
 
-  const logout = () => {
+  const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
+    void purgeTenantBrowserCaches();
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('shogun:logout'));
+    }
     setUser(null);
     setTenant(null);
     setToken(null);
-  };
+  }, []);
 
-  // Backward-compatible method aliases
-  const signInWithEmail = async (email: string, pass: string) => {
-    return login(email, pass);
-  };
+  const signInWithEmail = useCallback(
+    async (email: string, pass: string) => login(email, pass),
+    [login]
+  );
 
-  const signUpWithEmail = async (
-    email: string,
-    pass: string,
-    displayName?: string,
-    _role: UserRole = 'developer'
-  ) => {
-    return register({
-      email,
-      password: pass,
-      displayName: displayName || email.split('@')[0],
-      tenantName: `${displayName || email.split('@')[0]}'s Workspace`,
-    });
-  };
+  const signUpWithEmail = useCallback(
+    async (
+      email: string,
+      pass: string,
+      displayName?: string,
+      _role: UserRole = 'developer'
+    ) =>
+      register({
+        email,
+        password: pass,
+        displayName: displayName || email.split('@')[0],
+        tenantName: `${displayName || email.split('@')[0]}'s Workspace`,
+      }),
+    [register]
+  );
 
-  const signInWithGoogle = async () => {
+  const signInWithGoogle = useCallback(async () => {
     throw new Error('Google OAuth is not configured for this environment.');
-  };
+  }, []);
 
-  const signOut = async () => {
+  const signOut = useCallback(async () => {
     logout();
-  };
+  }, [logout]);
 
   const isTenantAdmin = Boolean(user?.isTenantAdmin || user?.role === 'admin');
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        tenant,
-        loading,
-        token,
-        isTenantAdmin,
-        login,
-        register,
-        logout,
-        signInWithEmail,
-        signUpWithEmail,
-        signInWithGoogle,
-        signOut,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      tenant,
+      loading,
+      token,
+      isTenantAdmin,
+      login,
+      register,
+      logout,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      signOut,
+    }),
+    [
+      user,
+      tenant,
+      loading,
+      token,
+      isTenantAdmin,
+      login,
+      register,
+      logout,
+      signInWithEmail,
+      signUpWithEmail,
+      signInWithGoogle,
+      signOut,
+    ]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
 export const useAuth = (): AuthContextType => {
@@ -235,4 +304,4 @@ export const useAuth = (): AuthContextType => {
   return context;
 };
 
-export default AuthProvider;
+export default AuthContext;

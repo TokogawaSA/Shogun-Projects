@@ -140,41 +140,37 @@ export async function recalculateFinancials(req: Request, res: Response): Promis
       return;
     }
 
-    // 1. Get project tasks and sum labor costs from TimeLogs
-    const tasks = await prisma.task.findMany({
-      where: { projectId, tenantId },
-      select: { id: true },
-    });
-    const taskIds = tasks.map((t) => t.id);
+    // 1. Aggregate project labor hours & costs directly in PostgreSQL (zero full-table TimeLog RAM load)
+    const [laborAggRows, expenseGroups] = await Promise.all([
+      prisma.$queryRaw<Array<{ total_hours: number; total_cost: number }>>`
+        SELECT
+          COALESCE(SUM(tl."hoursLogged"), 0)::float8 AS total_hours,
+          COALESCE(SUM(tl."hoursLogged" * COALESCE(tl."hourlyRate", 50)), 0)::float8 AS total_cost
+        FROM "time_logs" tl
+        INNER JOIN "tasks" t ON t."id" = tl."taskId"
+        WHERE t."projectId" = ${projectId} AND t."tenantId" = ${tenantId}
+      `,
+      prisma.expenseEntry.groupBy({
+        by: ['category'],
+        where: { projectId, tenantId, status: { not: 'rejected' } },
+        _sum: { amount: true },
+      }),
+    ]);
 
-    const timeLogs = await prisma.timeLog.findMany({
-      where: { taskId: { in: taskIds } },
-    });
-
-    let totalLaborCost = 0;
-    let totalLaborHours = 0;
-
-    for (const log of timeLogs) {
-      totalLaborHours += log.hoursLogged;
-      const rate = log.hourlyRate || 50;
-      totalLaborCost += log.hoursLogged * rate;
-    }
-
-    // 2. Sum expenses
-    const expenses = await prisma.expenseEntry.findMany({
-      where: { projectId, tenantId, status: { not: 'rejected' } },
-    });
+    const totalLaborHours = Number(laborAggRows[0]?.total_hours || 0);
+    const totalLaborCost = Number(laborAggRows[0]?.total_cost || 0);
 
     let totalExpenses = 0;
     let capexActual = 0;
     let opexActual = 0;
 
-    for (const exp of expenses) {
-      totalExpenses += exp.amount;
-      if (exp.category === 'hardware' || exp.category === 'software') {
-        capexActual += exp.amount;
+    for (const grp of expenseGroups) {
+      const amt = Number(grp._sum.amount || 0);
+      totalExpenses += amt;
+      if (grp.category === 'hardware' || grp.category === 'software') {
+        capexActual += amt;
       } else {
-        opexActual += exp.amount;
+        opexActual += amt;
       }
     }
 

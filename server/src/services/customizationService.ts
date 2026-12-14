@@ -1,4 +1,7 @@
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
+import { insertChainedAuditTrailEntry } from './auditIntegrityService.js';
+import { BoundedTtlMap } from '../infra/boundedTtlMap.js';
 
 export const SUPPORTED_MODULES = [
   'leads',
@@ -230,8 +233,8 @@ export const DEFAULT_SYSTEM_PICKLISTS: Record<string, Record<string, string[]>> 
     locationType: ['google_meet', 'ms_teams', 'zoom', 'phone', 'in_person'],
   },
   social: {
-    status: ['new', 'replied', 'escalated', 'archived'],
-    platform: ['twitter', 'linkedin', 'facebook', 'instagram', 'reddit'],
+    status: ['new', 'in_progress', 'replied', 'escalated', 'resolved', 'ignored'],
+    platform: ['twitter', 'linkedin', 'facebook', 'instagram', 'reddit', 'youtube', 'whatsapp'],
     urgency: ['low', 'medium', 'high', 'critical'],
   },
   accounting: {
@@ -248,9 +251,19 @@ export const DEFAULT_SYSTEM_PICKLISTS: Record<string, Record<string, string[]>> 
   },
 };
 
-// Fallback in-memory stores used only if DB is unreachable during isolated unit tests
-const fallbackFormsCache = new Map<string, any[]>();
-const fallbackSubmissionsCache = new Map<string, any[]>();
+// Bounded fallback in-memory stores ONLY used if DB is unreachable during isolated unit tests
+const fallbackFormsCache = new BoundedTtlMap<string, any[]>({
+  maxSize: 200,
+  defaultTtlMs: 30 * 60 * 1000,
+});
+const fallbackSubmissionsCache = new BoundedTtlMap<string, any[]>({
+  maxSize: 500,
+  defaultTtlMs: 30 * 60 * 1000,
+});
+const publicFormSlugTenantCache = new BoundedTtlMap<string, string>({
+  maxSize: 2000,
+  defaultTtlMs: 60 * 1000,
+});
 
 /**
  * Unpacks extended JSONB customization properties stored inside `SystemConfig.companyDetails`
@@ -314,6 +327,9 @@ export function unpackSystemConfig(rawConfig: any, tenantId: string) {
     rawCompany._moduleOverrides && typeof rawCompany._moduleOverrides === 'object'
       ? rawCompany._moduleOverrides
       : {};
+  const socialPlatforms: any[] = Array.isArray(rawCompany._socialPlatforms)
+    ? rawCompany._socialPlatforms
+    : [];
 
   // Strip internal underscore blobs from exposed companyDetails object
   const cleanCompanyDetails: Record<string, any> = {
@@ -327,6 +343,7 @@ export function unpackSystemConfig(rawConfig: any, tenantId: string) {
   delete cleanCompanyDetails._systemPicklists;
   delete cleanCompanyDetails._standardFieldOverrides;
   delete cleanCompanyDetails._moduleOverrides;
+  delete cleanCompanyDetails._socialPlatforms;
   delete cleanCompanyDetails._webForms;
   delete cleanCompanyDetails._webFormSubmissions;
 
@@ -349,6 +366,7 @@ export function unpackSystemConfig(rawConfig: any, tenantId: string) {
     systemPicklists,
     standardFieldOverrides,
     moduleOverrides,
+    socialPlatforms,
     updatedAt: rawConfig?.updatedAt
       ? (rawConfig.updatedAt instanceof Date ? rawConfig.updatedAt.toISOString() : String(rawConfig.updatedAt))
       : new Date().toISOString(),
@@ -426,8 +444,8 @@ export async function saveEntityCustomFields(
 ): Promise<void> {
   if (!customFields || typeof customFields !== 'object') return;
   try {
-    await prisma.auditTrailEntry.create({
-      data: {
+    await withTenantTx(tenantId, async (tx) => {
+      await insertChainedAuditTrailEntry(tx, {
         tenantId,
         entityType: 'EntityCustomFields',
         entityId: `${moduleName}:${entityId}`,
@@ -435,7 +453,7 @@ export async function saveEntityCustomFields(
         performedBy,
         description: `Custom fields updated for ${moduleName} (${entityId})`,
         newState: customFields,
-      },
+      });
     });
   } catch {
     // Non-blocking fallback
@@ -489,8 +507,8 @@ export async function recordAdminAudit(params: {
   newState?: any;
 }): Promise<void> {
   try {
-    await prisma.auditTrailEntry.create({
-      data: {
+    await withTenantTx(params.tenantId, async (tx) => {
+      await insertChainedAuditTrailEntry(tx, {
         tenantId: params.tenantId,
         entityType: params.entityType,
         entityId: params.entityId,
@@ -499,7 +517,7 @@ export async function recordAdminAudit(params: {
         description: params.description,
         previousState: params.previousState ?? null,
         newState: params.newState ?? null,
-      },
+      });
     });
   } catch {
     // Non-blocking audit logging
@@ -512,20 +530,22 @@ export async function recordAdminAudit(params: {
 
 export async function loadTenantWebForms(tenantId: string): Promise<any[]> {
   try {
-    const cfg = await prisma.systemConfig.findUnique({ where: { tenantId } });
+    const cfg = await prisma.systemConfig.findUnique({
+      where: { tenantId },
+      select: { companyDetails: true },
+    });
     const rawCompany = (cfg?.companyDetails as Record<string, any>) || {};
     if (Array.isArray(rawCompany._webForms)) {
-      fallbackFormsCache.set(tenantId, rawCompany._webForms);
       return rawCompany._webForms;
     }
   } catch {
-    // Fallback to memory cache
+    return fallbackFormsCache.get(tenantId) || [];
   }
   return fallbackFormsCache.get(tenantId) || [];
 }
 
 export async function saveTenantWebForms(tenantId: string, forms: any[]): Promise<void> {
-  fallbackFormsCache.set(tenantId, forms);
+  publicFormSlugTenantCache.clear();
   try {
     const existing = await prisma.systemConfig.findUnique({ where: { tenantId } });
     const mergedCompany = {
@@ -547,29 +567,52 @@ export async function saveTenantWebForms(tenantId: string, forms: any[]): Promis
       },
     });
   } catch {
-    // Memory cache already updated
+    fallbackFormsCache.set(tenantId, forms);
   }
 }
 
 export async function findPublishedPublicForm(slugOrId: string): Promise<{ tenantId: string; form: any } | null> {
+  const cachedTenantId = publicFormSlugTenantCache.get(slugOrId);
+  if (cachedTenantId) {
+    const forms = await loadTenantWebForms(cachedTenantId);
+    const hit = forms.find(
+      (f) =>
+        (f.id === slugOrId || f.slug === slugOrId) &&
+        String(f.status || '').toLowerCase() === 'published'
+    );
+    if (hit) {
+      return { tenantId: cachedTenantId, form: hit };
+    }
+    publicFormSlugTenantCache.delete(slugOrId);
+  }
+
   try {
-    const configs = await prisma.systemConfig.findMany();
+    const configs = await prisma.systemConfig.findMany({
+      select: { tenantId: true, companyDetails: true },
+    });
     for (const cfg of configs) {
       const rawCompany = (cfg.companyDetails as Record<string, any>) || {};
       const forms: any[] = Array.isArray(rawCompany._webForms) ? rawCompany._webForms : [];
       const found = forms.find(
-        (f) => (f.id === slugOrId || f.slug === slugOrId) && f.status === 'published'
+        (f) =>
+        (f.id === slugOrId || f.slug === slugOrId) &&
+        String(f.status || '').toLowerCase() === 'published'
       );
       if (found) {
+        publicFormSlugTenantCache.set(slugOrId, cfg.tenantId);
         return { tenantId: cfg.tenantId, form: found };
       }
     }
   } catch {
-    // Fallback to memory cache scan
+    // Fallback to bounded memory cache scan
   }
 
   for (const [tId, forms] of fallbackFormsCache.entries()) {
-    const found = forms.find((f) => f.id === slugOrId || f.slug === slugOrId);
+    const found = forms.find(
+      (f) =>
+        (f.id === slugOrId || f.slug === slugOrId) &&
+        String(f.status || '').toLowerCase() === 'published'
+    );
     if (found) {
       return { tenantId: tId, form: found };
     }

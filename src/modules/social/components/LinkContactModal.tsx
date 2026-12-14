@@ -1,7 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { X, UserPlus, Search, UserCheck, Loader2, AlertCircle, Mail, Phone } from 'lucide-react';
+import { X, UserPlus, Search, UserCheck, Loader2, AlertCircle, Mail, Phone, Building2 } from 'lucide-react';
 import { apiClient } from '../../../services/api';
 import { SocialInteraction } from '../../../types/social';
+
+function formatHandle(handle?: string | null): string {
+  const clean = (handle || '').replace(/^@+/, '').trim();
+  return clean ? `@${clean}` : '@unknown';
+}
 
 interface LinkContactModalProps {
   isOpen: boolean;
@@ -21,6 +26,7 @@ export const LinkContactModal: React.FC<LinkContactModalProps> = ({
 }) => {
   const [mode, setMode] = useState<'search' | 'create'>('search');
   const [contacts, setContacts] = useState<any[]>([]);
+  const [accounts, setAccounts] = useState<any[]>([]);
   const [loadingContacts, setLoadingContacts] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [selectedContactId, setSelectedContactId] = useState<string>('');
@@ -30,23 +36,25 @@ export const LinkContactModal: React.FC<LinkContactModalProps> = ({
   const [lastName, setLastName] = useState<string>('');
   const [email, setEmail] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
+  const [accountId, setAccountId] = useState<string>('');
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
-  // Load existing contacts
+  // Load existing contacts & accounts
   useEffect(() => {
     if (isOpen) {
       setLoadingContacts(true);
       setErrorMsg('');
-      apiClient
-        .get<any>('/crm/contacts')
-        .then((res) => {
-          const list = Array.isArray(res) ? res : res?.data || [];
-          setContacts(list);
-        })
-        .catch((err) => {
-          console.warn('[LinkContactModal] Failed to load contacts:', err);
+      Promise.all([
+        apiClient.get<any>('/crm/contacts').catch(() => []),
+        apiClient.get<any>('/crm/accounts').catch(() => []),
+      ])
+        .then(([contactsRes, accountsRes]) => {
+          const contactList = Array.isArray(contactsRes) ? contactsRes : contactsRes?.data || [];
+          const accountList = Array.isArray(accountsRes) ? accountsRes : accountsRes?.data || [];
+          setContacts(contactList);
+          setAccounts(accountList);
         })
         .finally(() => setLoadingContacts(false));
     }
@@ -55,10 +63,14 @@ export const LinkContactModal: React.FC<LinkContactModalProps> = ({
   // Pre-fill creation form with interaction data
   useEffect(() => {
     if (interaction) {
+      const cleanHandle = (interaction.authorHandle || '').replace(/^@+/, '');
       const parts = (interaction.authorName || '').trim().split(' ');
-      setFirstName(parts[0] || interaction.authorHandle.replace('@', ''));
-      setLastName(parts.slice(1).join(' ') || 'Contact');
-      setEmail(`${interaction.authorHandle.replace('@', '').toLowerCase()}@social.customer`);
+      setFirstName(parts[0] || cleanHandle);
+      setLastName(parts.slice(1).join(' ') || '');
+      setEmail('');
+      setPhone('');
+      setAccountId(interaction.linkedAccountId || '');
+      setSelectedContactId(interaction.linkedContactId || '');
     }
   }, [interaction]);
 
@@ -104,6 +116,7 @@ export const LinkContactModal: React.FC<LinkContactModalProps> = ({
           lastName: lastName.trim() || 'User',
           email: email.trim(),
           phone: phone.trim() || undefined,
+          accountId: accountId || undefined,
         },
       });
       onClose();
@@ -126,7 +139,7 @@ export const LinkContactModal: React.FC<LinkContactModalProps> = ({
             <div>
               <h2 className="text-sm font-bold text-white">Link CRM Contact</h2>
               <p className="text-xs text-slate-400">
-                Associate @{interaction.authorHandle} with your customer database
+                Associate {formatHandle(interaction.authorHandle)} with your customer database
               </p>
             </div>
           </div>
@@ -285,7 +298,8 @@ export const LinkContactModal: React.FC<LinkContactModalProps> = ({
                   type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  placeholder="contact@company.com"
+                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-500"
                   required
                 />
               </div>
@@ -304,6 +318,27 @@ export const LinkContactModal: React.FC<LinkContactModalProps> = ({
                 />
               </div>
             </div>
+
+            {accounts.length > 0 && (
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-300">Client Account (Optional)</label>
+                <div className="relative">
+                  <Building2 className="w-4 h-4 absolute left-3 top-2.5 text-slate-500" />
+                  <select
+                    value={accountId}
+                    onChange={(e) => setAccountId(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                  >
+                    <option value="">Auto-assign default organization</option>
+                    {accounts.map((acc) => (
+                      <option key={acc.id} value={acc.id}>
+                        {acc.accountName || acc.name || acc.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
 
             <div className="p-3 rounded-xl bg-slate-950/60 border border-slate-800/80 text-[11px] text-slate-400">
               This will create a new CRM Contact record pre-populated with social author metadata and bind it to this interaction.

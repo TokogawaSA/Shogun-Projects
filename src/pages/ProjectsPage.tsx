@@ -23,7 +23,7 @@ import { useAuth } from '../context/AuthContext';
 import { useProject } from '../context/ProjectContext';
 import { useSettings } from '../context/SettingsContext';
 import { ModuleCustomFieldsSection } from '../components/common/ModuleCustomFieldsSection';
-import { ProjectTemplatesSection } from '../modules/projects';
+import { ProjectTemplatesSection } from '../modules/projects/components/ProjectTemplatesSection';
 import { Project } from '../types';
 
 export const ProjectsPage: React.FC = () => {

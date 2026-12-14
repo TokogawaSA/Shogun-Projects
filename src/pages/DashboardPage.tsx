@@ -39,39 +39,41 @@ export const DashboardPage: React.FC = () => {
     const loadDashboard = async () => {
       setLoading(true);
       try {
-        const [projectsRes, tasksRes, accountsRes, dealsRes] = await Promise.all([
-          apiClient.get<any[]>('/projects').catch(() => []),
-          apiClient.get<any[]>('/projects/tasks/all').catch(() => []),
-          apiClient.get<any[]>('/crm/accounts').catch(() => []),
-          apiClient.get<any[]>('/crm/deals').catch(() => []),
-        ]);
+        const summary = await apiClient
+          .get<{
+            activeProjects: number;
+            openTasks: number;
+            completedTasks: number;
+            totalAccounts: number;
+            openDeals: number;
+            recentTasks: Array<{
+              id: string;
+              title: string;
+              status: string;
+              updatedAt?: string;
+            }>;
+          }>('/pm/dashboard-summary')
+          .catch(() => null);
 
         if (!mounted) return;
 
-        const projects = Array.isArray(projectsRes) ? projectsRes : [];
-        const tasks = Array.isArray(tasksRes) ? tasksRes : [];
-        const accounts = Array.isArray(accountsRes) ? accountsRes : [];
-        const deals = Array.isArray(dealsRes) ? dealsRes : [];
+        if (summary) {
+          setCounts({
+            projects: summary.activeProjects || 0,
+            tasks: (summary.openTasks || 0) + (summary.completedTasks || 0),
+            accounts: summary.totalAccounts || 0,
+            deals: summary.openDeals || 0,
+          });
 
-        setCounts({
-          projects: projects.length,
-          tasks: tasks.length,
-          accounts: accounts.length,
-          deals: deals.length,
-        });
-
-        const latestTasks: ActivityItem[] = tasks
-          .slice(0, 6)
-          .map((t: any) => ({
-            id: t.id,
-            title: t.title || 'Untitled Task',
-            subtitle: `Status: ${t.status || 'todo'}`,
-            timestamp: t.updatedAt
-              ? new Date(t.updatedAt).toLocaleDateString()
-              : '',
-          }));
-
-        setRecentActivity(latestTasks);
+          setRecentActivity(
+            (Array.isArray(summary.recentTasks) ? summary.recentTasks : []).map((t) => ({
+              id: t.id,
+              title: t.title || 'Untitled Task',
+              subtitle: `Status: ${t.status || 'todo'}`,
+              timestamp: t.updatedAt ? new Date(t.updatedAt).toLocaleDateString() : '',
+            }))
+          );
+        }
       } finally {
         if (mounted) setLoading(false);
       }

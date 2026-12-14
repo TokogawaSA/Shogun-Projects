@@ -29,6 +29,7 @@ import {
   Search,
   CheckCircle2,
   ChevronRight,
+  Radio,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -287,6 +288,13 @@ export const SettingsHub: React.FC = () => {
           description: 'In-app telemetry alerts and agent communication queues',
           icon: Bell,
         },
+        {
+          to: '/settings/communication/social',
+          label: 'Social Media Platforms',
+          description: 'Connect X, LinkedIn, Facebook, Instagram, Reddit, YouTube & WhatsApp channels',
+          icon: Radio,
+          badge: 'Social',
+        },
       ],
     },
     {
@@ -336,6 +344,13 @@ export const SettingsHub: React.FC = () => {
           description: 'SA statutory holidays, s2(1) observed Mondays & December shutdowns',
           icon: Calendar,
           badge: 'SAST',
+        },
+        {
+          to: '/settings/system/ai-governance',
+          label: 'AI Governance & Credit Meter',
+          description: 'MCP monthly credit quotas, agent breakdown & encrypted BYOK vault',
+          icon: Zap,
+          badge: 'MCP AI',
         },
       ],
     },

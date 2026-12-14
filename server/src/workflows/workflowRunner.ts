@@ -9,6 +9,7 @@ import {
   SupportedModuleKey,
 } from '../services/customizationService.js';
 import { instantiateProjectTemplate } from '../services/projectTemplateService.js';
+import { insertChainedAuditTrailEntry } from '../services/auditIntegrityService.js';
 
 export interface WorkflowExecutionResult {
   workflowId: string;
@@ -1068,28 +1069,26 @@ export async function executeWorkflow(
 
     // Non-blocking persistent execution log in AuditTrailEntry
     if (workflow.id && !String(workflow.id).startsWith('wf_test_')) {
-      prisma.auditTrailEntry
-        .create({
-          data: {
-            tenantId,
-            entityType: 'WorkflowRule',
-            entityId: String(workflow.id),
-            action: 'workflow_executed',
-            performedBy: String(context.userId || 'workflow-engine'),
-            description: `Executed workflow "${workflow.title || workflow.name || workflow.id}" (${actionsPerformed.length} actions in ${durationMs}ms)`,
-            newState: {
-              workflowName: workflow.title || workflow.name || workflow.id,
-              targetModule: workflow.targetModule || context.moduleName || 'deals',
-              triggerType: eventPayload.triggerType || workflow.triggerType || 'manual',
-              status: 'success',
-              executedNodeIds,
-              actionsPerformed,
-              durationMs,
-              completedAt,
-            } as any,
-          },
+      withTenantTx(tenantId, (tx) =>
+        insertChainedAuditTrailEntry(tx, {
+          tenantId,
+          entityType: 'WorkflowRule',
+          entityId: String(workflow.id),
+          action: 'workflow_executed',
+          performedBy: String(context.userId || 'workflow-engine'),
+          description: `Executed workflow "${workflow.title || workflow.name || workflow.id}" (${actionsPerformed.length} actions in ${durationMs}ms)`,
+          newState: {
+            workflowName: workflow.title || workflow.name || workflow.id,
+            targetModule: workflow.targetModule || context.moduleName || 'deals',
+            triggerType: eventPayload.triggerType || workflow.triggerType || 'manual',
+            status: 'success',
+            executedNodeIds,
+            actionsPerformed,
+            durationMs,
+            completedAt,
+          } as any,
         })
-        .catch(() => { });
+      ).catch(() => { });
     }
 
     return {
@@ -1105,29 +1104,27 @@ export async function executeWorkflow(
     const durationMs = Date.now() - startedAtMs;
 
     if (workflow.id && !String(workflow.id).startsWith('wf_test_')) {
-      prisma.auditTrailEntry
-        .create({
-          data: {
-            tenantId,
-            entityType: 'WorkflowRule',
-            entityId: String(workflow.id),
-            action: 'workflow_failed',
-            performedBy: String(context.userId || 'workflow-engine'),
-            description: `Workflow "${workflow.title || workflow.name || workflow.id}" failed: ${err.message}`,
-            newState: {
-              workflowName: workflow.title || workflow.name || workflow.id,
-              targetModule: workflow.targetModule || context.moduleName || 'deals',
-              triggerType: eventPayload.triggerType || workflow.triggerType || 'manual',
-              status: 'failed',
-              executedNodeIds,
-              actionsPerformed,
-              durationMs,
-              error: err.message,
-              completedAt,
-            } as any,
-          },
+      withTenantTx(tenantId, (tx) =>
+        insertChainedAuditTrailEntry(tx, {
+          tenantId,
+          entityType: 'WorkflowRule',
+          entityId: String(workflow.id),
+          action: 'workflow_failed',
+          performedBy: String(context.userId || 'workflow-engine'),
+          description: `Workflow "${workflow.title || workflow.name || workflow.id}" failed: ${err.message}`,
+          newState: {
+            workflowName: workflow.title || workflow.name || workflow.id,
+            targetModule: workflow.targetModule || context.moduleName || 'deals',
+            triggerType: eventPayload.triggerType || workflow.triggerType || 'manual',
+            status: 'failed',
+            executedNodeIds,
+            actionsPerformed,
+            durationMs,
+            error: err.message,
+            completedAt,
+          } as any,
         })
-        .catch(() => { });
+      ).catch(() => { });
     }
 
     return {

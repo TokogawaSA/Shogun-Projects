@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Booking, BookingStatus } from '../types';
+import { toSafeExternalUrl } from '../../../utils/urlSecurity';
 import {
   X,
   Calendar,
@@ -172,9 +173,9 @@ export const BookingDetailModal: React.FC<BookingDetailModalProps> = ({
                 <Video className="w-4 h-4 text-indigo-400 shrink-0" />
               )}
               <span className="capitalize">{booking.locationType.replace('_', ' ')}</span>
-              {booking.locationUrl && (
+              {toSafeExternalUrl(booking.locationUrl) && (
                 <a
-                  href={booking.locationUrl}
+                  href={toSafeExternalUrl(booking.locationUrl)!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="ml-auto inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-600/30 hover:bg-indigo-600/50 text-indigo-300 border border-indigo-500/40 text-xs font-medium transition-all"

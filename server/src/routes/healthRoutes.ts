@@ -7,6 +7,31 @@ import { PRESIGNED_URL_TTL_SECONDS } from '../services/storageService.js';
 export const healthRouter = Router();
 
 /**
+ * GET /api/v1/health
+ * Lightweight liveness & database connectivity probe.
+ */
+healthRouter.get('/', async (_req: Request, res: Response) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.json({
+      status: 'ok',
+      service: 'shogun-server',
+      database: 'connected',
+      environment: process.env.NODE_ENV || 'development',
+      timestamp: new Date().toISOString(),
+    });
+  } catch (err: any) {
+    res.status(503).json({
+      status: 'degraded',
+      service: 'shogun-server',
+      database: 'disconnected',
+      ...(process.env.NODE_ENV === 'development' ? { error: err.message } : {}),
+      timestamp: new Date().toISOString(),
+    });
+  }
+});
+
+/**
  * GET /api/v1/health/residency
  * Returns active South African data residency region, database/Redis TLS encryption status,
  * PgBouncer transaction pooling status, and POPIA Section 19 & Section 72 compliance flags.

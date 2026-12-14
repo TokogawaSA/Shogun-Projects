@@ -22,15 +22,18 @@ import {
   FileText,
   Radio,
   Receipt,
+  Mail,
 } from 'lucide-react';
 import { ContextualBookingsPanel } from '../../scheduler/components/ContextualBookingsPanel';
 import { ContextualBillingPanel } from '../../catalog/components/ContextualBillingPanel';
+import { EmailTimelinePanel } from './email/EmailTimelinePanel';
 import { getRecordSegment } from '../utils/customerSegment';
 
 export type SubPanelTab =
   | 'summary'
   | 'details'
   | 'billing'
+  | 'emails'
   | 'projects'
   | 'tasks'
   | 'activities'
@@ -324,6 +327,19 @@ export const RelatedListsNav: React.FC<RelatedListsNavProps> = ({
           <Calendar className="w-3.5 h-3.5" />
           Bookings & Meetings
         </button>
+
+        {(moduleName === 'contacts' || moduleName === 'accounts' || moduleName === 'deals') && (
+          <button
+            onClick={() => onTabChange('emails')}
+            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${activeTab === 'emails'
+              ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/25'
+              : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900/60'
+              }`}
+          >
+            <Mail className="w-3.5 h-3.5" />
+            Emails
+          </button>
+        )}
       </div>
 
       {/* Quotes & Invoices Sub-Panel Content (Accounts, Deals & B2C Contacts) */}
@@ -663,6 +679,14 @@ export const RelatedListsNav: React.FC<RelatedListsNavProps> = ({
           />
         </div>
       )}
+
+      {/* 7. Two-Way CRM Email Exchange Timeline (Contacts, Accounts, Deals) */}
+      {activeTab === 'emails' &&
+        (moduleName === 'contacts' || moduleName === 'accounts' || moduleName === 'deals') && (
+          <div className="animate-fadeIn">
+            <EmailTimelinePanel entityType={moduleName} entityId={recordId} />
+          </div>
+        )}
     </div>
   );
 };

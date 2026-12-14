@@ -141,16 +141,18 @@ Tenants activate or deactivate modules independently via the Settings Hub withou
 
 ### 3.6. External Stakeholder & Client Portal
 
-- **Backend Portal API**: [paymentRoutes.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/routes/paymentRoutes.ts) exposes `/api/v1/portal/invoices`, `/api/v1/portal/invoices/:id`, and `/api/v1/portal/invoices/:id/checkout`, alongside project milestone/document views and `ClientChangeRequest` workflows in [schema.prisma](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/prisma/schema.prisma).
-- **Frontend Status**: Dedicated portal UI views (`src/modules/portal/`) are currently undergoing consolidation/refactoring while the backend portal endpoints remain active.
+- **Status**: **Implemented** (R0 external stakeholder seat model).
+- **Magic-Link / 6-Digit OTP Auth & Strict Scope**: [portalAuthRoutes.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/routes/portalAuthRoutes.ts) issues account-scoped `EXTERNAL_CLIENT` JWTs (`accountId`, `contactId`, `tenantId`) that are denied `403 Forbidden` on internal CRM, PPM, and Settings routes while granting scoped access inside `withTenantTx`.
+- **Backend Portal API**: [portalRoutes.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/routes/portalRoutes.ts) and [paymentRoutes.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/routes/paymentRoutes.ts) expose `/api/v1/portal/overview`, `/api/v1/portal/approvals`, `/api/v1/portal/documents`, `/api/v1/portal/invoices`, `/api/v1/portal/invoices/:id/checkout` (Peach Payments V2), and SARS Tax Invoice PDF downloads.
+- **Unified Frontend Workspace**: [src/modules/portal/](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/src/modules/portal/ClientPortalLayout.tsx) provides a mobile-first 4-tab portal (**Overview & Milestones**, **Approvals**, **Invoices & Payments**, **Documents & Drawings**) with cryptographic `PopiaAuditLog` & `AuditTrailEntry` sign-off capture.
 
 ---
 
 ### 3.7. Real-Time Collaboration & Background Worker Runtime
 
-- **Authoritative Backend**: Express + Prisma + PostgreSQL 16+ serves as the single source of truth.
-- **Live Collaboration Gateway**: [socket.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/socket.ts) broadcasts real-time updates (`kanban:task_moved`, `gantt:task_rescheduled`) across tenant-isolated rooms with Redis pub/sub scaling.
-- **BullMQ Asynchronous Queue Architecture**: Defined in [queues/index.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/queues/index.ts) with 9 dedicated queues:
+- **Authoritative Backend**: Express + Prisma + PostgreSQL 16+ serves as the single source of truth, protected by Redis-backed `Idempotency-Key` middleware ([idempotencyMiddleware.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/middleware/idempotencyMiddleware.ts)) and paired with the client-side IndexedDB FIFO offline mutation queue ([src/lib/offlineSync/](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/src/lib/offlineSync/offlineMutationQueue.ts)).
+- **Live Collaboration Gateway**: [socket.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/socket.ts) broadcasts real-time updates (`kanban:task_moved`, `gantt:task_rescheduled`, `portal:approval_updated`, `invoice:paid`) across tenant-isolated rooms with Redis pub/sub scaling.
+- **BullMQ Asynchronous Queue Architecture**: Defined in [queues/index.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/queues/index.ts) with 10+ dedicated queues:
   1. `shogun-workflow-queue` (DAG workflow execution)
   2. `shogun-email-queue` (transactional & alert emails)
   3. `shogun-scheduled-jobs-queue` (recurring tasks, digests, health checks)
@@ -160,6 +162,8 @@ Tenants activate or deactivate modules independently via the Settings Hub withou
   7. `shogun-accounting-sync-queue` (Sage SA / Xero sync with 5-attempt exponential backoff)
   8. `shogun-ecommerce-inbound-queue` (Shopify / WooCommerce webhook ingestion)
   9. `shogun-ecommerce-reconcile-queue` (periodic store catalog/order reconciliation)
+  10. `shogun-email-sync-queue` (bidirectional Gmail / MS Graph mailbox sync)
+  11. `shogun-whatsapp-queue` (**Implemented** — Meta WhatsApp Business Cloud API POPIA-gated outbound templates, delivery status deduplication, and interactive approval replies)
 
 ---
 

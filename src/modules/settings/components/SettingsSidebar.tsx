@@ -30,6 +30,7 @@ import {
   Calendar,
   PanelLeftClose,
   PanelLeftOpen,
+  Radio,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -92,6 +93,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
       { to: '/settings/communication/email', label: 'Outgoing Email Server', icon: Send },
       { to: '/settings/communication/templates', label: 'Email Templates', icon: FileCode2 },
       { to: '/settings/communication/notifications', label: 'Notification Dispatcher', icon: Bell },
+      { to: '/settings/communication/social', label: 'Social Media Platforms', icon: Radio, badge: 'Channels' },
     ],
   },
   {
@@ -106,6 +108,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
       { to: '/settings/system/popia', label: 'POPIA Governance', icon: Shield, badge: 'POPIA' },
       { to: '/settings/system/accounting', label: 'Accounting (Sage SA & Xero)', icon: Coins, badge: 'GL' },
       { to: '/settings/system/calendars', label: 'Working Calendars & Shutdown', icon: Calendar, badge: 'SAST' },
+      { to: '/settings/system/ai-governance', label: 'AI Governance & Credits', icon: Zap, badge: 'AI' },
     ],
   },
 ];

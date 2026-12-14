@@ -1,23 +1,22 @@
 import { env } from './config/env.js';
 import app from './app.js';
 import { disconnectDatabase } from './config/db.js';
+import { disconnectRedis } from './config/redis.js';
+import { closeQueues } from './queues/index.js';
 import { startWorkers, stopWorkers } from './workers/index.js';
-import { initSocketServer } from './socket.js';
+import { initSocketServer, closeSocketServer } from './socket.js';
 
 const PORT = env.PORT;
 
-// Start HTTP server listener
 export const server = app.listen(PORT, () => {
   console.log(`[Shogun Server] Multi-Tenant Express REST API running on port ${PORT}`);
 
-  // Initialize Socket.io Real-Time Event Gateway
   try {
     initSocketServer(server);
   } catch (err: any) {
     console.warn('[Shogun Server] Socket.io gateway initialization warning:', err.message);
   }
 
-  // Optionally start BullMQ background queue workers
   if (process.env.ENABLE_WORKERS !== 'false') {
     try {
       startWorkers();
@@ -27,25 +26,19 @@ export const server = app.listen(PORT, () => {
   }
 });
 
-// Graceful shutdown handling
 const handleShutdown = async (signal: string) => {
   console.log(`[Shogun Server] Received ${signal}. Gracefully closing server connections...`);
-  try {
-    await stopWorkers();
-  } catch (err: any) {
-    console.warn('[Shogun Server] Worker shutdown error:', err.message);
-  }
+  await Promise.allSettled([stopWorkers(), closeQueues(), closeSocketServer()]);
+  await disconnectRedis();
 
   server.close(async () => {
     await disconnectDatabase();
-    console.log('[Shogun Server] Database pool disconnected. Process exiting.');
+    console.log('[Shogun Server] Database & Redis pools disconnected. Process exiting.');
     process.exit(0);
   });
 };
 
-process.on('SIGTERM', () => handleShutdown('SIGTERM'));
-process.on('SIGINT', () => handleShutdown('SIGINT'));
+process.on('SIGTERM', () => void handleShutdown('SIGTERM'));
+process.on('SIGINT', () => void handleShutdown('SIGINT'));
 
-// Export app for cPanel Phusion Passenger compatibility
 export default app;
-

@@ -1,5 +1,4 @@
 import { Router, Request, Response } from 'express';
-import { prisma } from '../config/db.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { broadcastToTenant } from '../socket.js';
 import { processInboundSocialInteraction } from '../workers/socialWorker.js';
@@ -79,42 +78,44 @@ socialRouter.get('/interactions', async (req: Request, res: Response) => {
       ];
     }
 
-    const [total, items] = await Promise.all([
-      prisma.socialInteraction.count({ where }),
-      prisma.socialInteraction.findMany({
-        where,
-        skip: skipNum,
-        take: takeNum,
-        orderBy: { publishedAt: 'desc' },
-        include: {
-          rule: true,
-          escalatedTask: {
-            select: {
-              id: true,
-              title: true,
-              status: true,
-              priority: true,
-              projectId: true,
+    const [total, items] = await withTenantTx(tenantId, async (tx) => {
+      return Promise.all([
+        tx.socialInteraction.count({ where }),
+        tx.socialInteraction.findMany({
+          where,
+          skip: skipNum,
+          take: takeNum,
+          orderBy: { publishedAt: 'desc' },
+          include: {
+            rule: true,
+            escalatedTask: {
+              select: {
+                id: true,
+                title: true,
+                status: true,
+                priority: true,
+                projectId: true,
+              },
+            },
+            linkedContact: {
+              select: {
+                id: true,
+                firstName: true,
+                lastName: true,
+                email: true,
+                accountId: true,
+              },
+            },
+            linkedAccount: {
+              select: {
+                id: true,
+                accountName: true,
+              },
             },
           },
-          linkedContact: {
-            select: {
-              id: true,
-              firstName: true,
-              lastName: true,
-              email: true,
-              accountId: true,
-            },
-          },
-          linkedAccount: {
-            select: {
-              id: true,
-              accountName: true,
-            },
-          },
-        },
-      }),
-    ]);
+        }),
+      ]);
+    });
 
     const hydratedItems = await hydrateEntitiesCustomFields(tenantId, 'social', items);
 
@@ -142,22 +143,29 @@ socialRouter.get('/interactions/:id', async (req: Request, res: Response) => {
     const tenantId = req.user?.tenantId;
     const { id } = req.params;
 
-    const interaction = await prisma.socialInteraction.findFirst({
-      where: { id, tenantId },
-      include: {
-        rule: true,
-        escalatedTask: true,
-        linkedContact: true,
-        linkedAccount: true,
-      },
-    });
+    if (!tenantId) {
+      res.status(401).json({ error: 'Tenant context required.' });
+      return;
+    }
+
+    const interaction = await withTenantTx(tenantId, async (tx) =>
+      tx.socialInteraction.findFirst({
+        where: { id, tenantId },
+        include: {
+          rule: true,
+          escalatedTask: true,
+          linkedContact: true,
+          linkedAccount: true,
+        },
+      })
+    );
 
     if (!interaction) {
       res.status(404).json({ error: 'Social interaction not found.' });
       return;
     }
 
-    const [hydrated] = await hydrateEntitiesCustomFields(tenantId!, 'social', [interaction]);
+    const [hydrated] = await hydrateEntitiesCustomFields(tenantId, 'social', [interaction]);
     res.json(hydrated);
   } catch (err: any) {
     console.error('[SocialRoutes Error] GET /interactions/:id failed:', err);
@@ -183,28 +191,37 @@ socialRouter.put('/interactions/:id', async (req: Request, res: Response) => {
       return;
     }
 
-    const existing = await prisma.socialInteraction.findFirst({ where: { id, tenantId } });
-    if (!existing) {
+    const txResult = await withTenantTx(tenantId, async (tx) => {
+      const existing = await tx.socialInteraction.findFirst({ where: { id, tenantId } });
+      if (!existing) {
+        return null;
+      }
+
+      const updated = await tx.socialInteraction.update({
+        where: { id },
+        data: {
+          ...(status ? { status } : {}),
+          ...(urgency ? { urgency } : {}),
+          ...(sentiment ? { sentiment } : {}),
+          ...(intent ? { intent } : {}),
+          updatedAt: new Date(),
+        },
+        include: {
+          rule: true,
+          escalatedTask: true,
+          linkedContact: true,
+          linkedAccount: true,
+        },
+      });
+
+      return { existing, updated };
+    });
+
+    if (!txResult) {
       res.status(404).json({ error: 'Social interaction not found.' });
       return;
     }
-
-    const updated = await prisma.socialInteraction.update({
-      where: { id },
-      data: {
-        ...(status ? { status } : {}),
-        ...(urgency ? { urgency } : {}),
-        ...(sentiment ? { sentiment } : {}),
-        ...(intent ? { intent } : {}),
-        updatedAt: new Date(),
-      },
-      include: {
-        rule: true,
-        escalatedTask: true,
-        linkedContact: true,
-        linkedAccount: true,
-      },
-    });
+    const { existing, updated } = txResult;
 
     if (customFields && typeof customFields === 'object') {
       await saveEntityCustomFields(tenantId, 'social', id, customFields, userId);
@@ -304,6 +321,18 @@ socialRouter.post('/interactions/:id/reply', async (req: Request, res: Response)
     // Broadcast updated thread real-time
     broadcastToTenant(tenantId, 'social:interaction_updated', updated);
 
+    dispatchModuleWorkflowEvent(
+      tenantId,
+      'social',
+      updated.status === 'replied' ? 'on_stage_change' : 'on_update',
+      {
+        ...updated,
+        entityId: id,
+        newStage: updated.status,
+        userId,
+      }
+    );
+
     res.json({
       success: true,
       message: 'Outbound reply dispatched successfully.',
@@ -396,7 +425,7 @@ socialRouter.post('/interactions/:id/escalate-task', async (req: Request, res: R
           description: taskDescription,
           priority: taskPriority,
           status: 'todo',
-          category: 'social_escalation',
+          category: 'Social Escalation',
           relatedEntityType: interaction.linkedContactId ? 'contact' : 'social',
           relatedEntityId: interaction.linkedContactId || interaction.id,
         },
@@ -422,6 +451,14 @@ socialRouter.post('/interactions/:id/escalate-task', async (req: Request, res: R
     });
 
     broadcastToTenant(tenantId, 'social:interaction_updated', result.interaction);
+
+    dispatchModuleWorkflowEvent(tenantId, 'social', 'on_stage_change', {
+      ...result.interaction,
+      entityId: id,
+      newStage: 'escalated',
+      escalatedTaskId: result.task.id,
+      userId,
+    });
 
     res.json({
       success: true,
@@ -547,6 +584,13 @@ socialRouter.post('/interactions/:id/link-contact', async (req: Request, res: Re
 
     broadcastToTenant(tenantId, 'social:interaction_updated', result.interaction);
 
+    dispatchModuleWorkflowEvent(tenantId, 'social', 'on_update', {
+      ...result.interaction,
+      entityId: id,
+      linkedContactId: result.contact?.id,
+      userId,
+    });
+
     res.json({
       success: true,
       message: 'Contact linked to interaction successfully.',
@@ -573,15 +617,17 @@ socialRouter.get('/rules', async (req: Request, res: Response) => {
       return;
     }
 
-    const rules = await prisma.socialListeningRule.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        _count: {
-          select: { interactions: true },
+    const rules = await withTenantTx(tenantId, async (tx) =>
+      tx.socialListeningRule.findMany({
+        where: { tenantId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          _count: {
+            select: { interactions: true },
+          },
         },
-      },
-    });
+      })
+    );
 
     res.json(rules);
   } catch (err: any) {
@@ -607,16 +653,18 @@ socialRouter.post('/rules', async (req: Request, res: Response) => {
       return;
     }
 
-    const created = await prisma.socialListeningRule.create({
-      data: {
-        tenantId,
-        name: name.trim(),
-        keywords: keywords.map((k: string) => k.trim()),
-        excludedWords: Array.isArray(excludedWords) ? excludedWords.map((e: string) => e.trim()) : [],
-        platforms: Array.isArray(platforms) && platforms.length > 0 ? platforms : ['twitter', 'linkedin', 'facebook', 'reddit'],
-        isActive: Boolean(isActive),
-      },
-    });
+    const created = await withTenantTx(tenantId, async (tx) =>
+      tx.socialListeningRule.create({
+        data: {
+          tenantId,
+          name: name.trim(),
+          keywords: keywords.map((k: string) => k.trim()),
+          excludedWords: Array.isArray(excludedWords) ? excludedWords.map((e: string) => e.trim()) : [],
+          platforms: Array.isArray(platforms) && platforms.length > 0 ? platforms : ['twitter', 'linkedin', 'facebook', 'reddit'],
+          isActive: Boolean(isActive),
+        },
+      })
+    );
 
     res.status(201).json(created);
   } catch (err: any) {
@@ -639,25 +687,31 @@ socialRouter.put('/rules/:ruleId', async (req: Request, res: Response) => {
       return;
     }
 
-    const existing = await prisma.socialListeningRule.findFirst({
-      where: { id: ruleId, tenantId },
+    const updated = await withTenantTx(tenantId, async (tx) => {
+      const existing = await tx.socialListeningRule.findFirst({
+        where: { id: ruleId, tenantId },
+      });
+
+      if (!existing) {
+        return null;
+      }
+
+      return tx.socialListeningRule.update({
+        where: { id: ruleId },
+        data: {
+          ...(name ? { name: name.trim() } : {}),
+          ...(Array.isArray(keywords) ? { keywords: keywords.map((k: string) => k.trim()) } : {}),
+          ...(Array.isArray(excludedWords) ? { excludedWords: excludedWords.map((e: string) => e.trim()) } : {}),
+          ...(Array.isArray(platforms) ? { platforms } : {}),
+          ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
+        },
+      });
     });
 
-    if (!existing) {
+    if (!updated) {
       res.status(404).json({ error: 'Listening rule not found.' });
       return;
     }
-
-    const updated = await prisma.socialListeningRule.update({
-      where: { id: ruleId },
-      data: {
-        ...(name ? { name: name.trim() } : {}),
-        ...(Array.isArray(keywords) ? { keywords: keywords.map((k: string) => k.trim()) } : {}),
-        ...(Array.isArray(excludedWords) ? { excludedWords: excludedWords.map((e: string) => e.trim()) } : {}),
-        ...(Array.isArray(platforms) ? { platforms } : {}),
-        ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {}),
-      },
-    });
 
     res.json(updated);
   } catch (err: any) {
@@ -674,18 +728,30 @@ socialRouter.delete('/rules/:ruleId', async (req: Request, res: Response) => {
     const tenantId = req.user?.tenantId;
     const { ruleId } = req.params;
 
-    const existing = await prisma.socialListeningRule.findFirst({
-      where: { id: ruleId, tenantId },
-    });
-
-    if (!existing) {
-      res.status(404).json({ error: 'Listening rule not found.' });
+    if (!tenantId) {
+      res.status(401).json({ error: 'Tenant context required.' });
       return;
     }
 
-    await prisma.socialListeningRule.delete({
-      where: { id: ruleId },
+    const deleted = await withTenantTx(tenantId, async (tx) => {
+      const existing = await tx.socialListeningRule.findFirst({
+        where: { id: ruleId, tenantId },
+      });
+
+      if (!existing) {
+        return false;
+      }
+
+      await tx.socialListeningRule.delete({
+        where: { id: ruleId },
+      });
+      return true;
     });
+
+    if (!deleted) {
+      res.status(404).json({ error: 'Listening rule not found.' });
+      return;
+    }
 
     res.json({ success: true, message: 'Listening rule deleted successfully.' });
   } catch (err: any) {

@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo, useEffect } from 'react';
+import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import {
   ReactFlow,
   addEdge,
@@ -13,11 +13,8 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 
-import TriggerNode from './nodes/TriggerNode';
-import ConditionNode from './nodes/ConditionNode';
-import ActionNode from './nodes/ActionNode';
-import DelayNode from './nodes/DelayNode';
 import NodeConfigDrawer from './NodeConfigDrawer';
+import { WORKFLOW_NODE_TYPES } from './workflowNodeTypes';
 import {
   GitBranch,
   Mail,
@@ -50,151 +47,134 @@ export const WorkflowCanvasInner: React.FC<WorkflowCanvasProps> = ({
   const [nodes, setNodes] = useState<Node[]>(initialNodes);
   const [edges, setEdges] = useState<Edge[]>(initialEdges);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const isInitialSyncRef = useRef(true);
+  const onGraphChangeRef = useRef(onGraphChange);
+  onGraphChangeRef.current = onGraphChange;
 
   useEffect(() => {
     if (graphVersionKey) {
+      isInitialSyncRef.current = true;
       setNodes(initialNodes);
       setEdges(initialEdges);
       setSelectedNodeId(null);
     }
   }, [graphVersionKey]);
 
+  // Notify parent outside state updater functions to preserve strict React purity
+  useEffect(() => {
+    if (isInitialSyncRef.current) {
+      isInitialSyncRef.current = false;
+      return;
+    }
+    onGraphChangeRef.current?.(nodes, edges);
+  }, [nodes, edges]);
+
   const selectedNode = useMemo(
     () => nodes.find((n) => n.id === selectedNodeId) || null,
     [nodes, selectedNodeId]
   );
 
-  const nodeTypes = useMemo(
-    () => ({
-      event_trigger: TriggerNode,
-      condition: ConditionNode,
-      action_create_record: (props: any) => <ActionNode {...props} type="action_create_record" />,
-      action_trigger_project_template: (props: any) => (
-        <ActionNode {...props} type="action_trigger_project_template" />
-      ),
-      action_send_email: (props: any) => <ActionNode {...props} type="action_send_email" />,
-      action_send_notification: (props: any) => <ActionNode {...props} type="action_send_notification" />,
-      action_create_task: (props: any) => <ActionNode {...props} type="action_create_task" />,
-      action_update_field: (props: any) => <ActionNode {...props} type="action_update_field" />,
-      action_call_webhook: (props: any) => <ActionNode {...props} type="action_call_webhook" />,
-      delay_timer: DelayNode,
-    }),
+  const onNodesChange = useCallback((changes: any) => {
+    setNodes((nds) => applyNodeChanges(changes, nds));
+  }, []);
+
+  const onEdgesChange = useCallback((changes: any) => {
+    setEdges((eds) => applyEdgeChanges(changes, eds));
+  }, []);
+
+  const onConnect = useCallback((params: Connection) => {
+    setEdges((eds) =>
+      addEdge(
+        { ...params, animated: true, style: { strokeWidth: 2, stroke: '#6366f1' } },
+        eds
+      )
+    );
+  }, []);
+
+  const onNodeClick = useCallback((_: React.MouseEvent, node: Node) => {
+    setSelectedNodeId(node.id);
+  }, []);
+
+  const handleUpdateNodeData = useCallback((nodeId: string, newData: any) => {
+    setNodes((nds) =>
+      nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...newData } } : n))
+    );
+  }, []);
+
+  const handleDeleteNode = useCallback((nodeId: string) => {
+    setNodes((nds) => nds.filter((n) => n.id !== nodeId));
+    setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
+    setSelectedNodeId(null);
+  }, []);
+
+  const addNodeToCanvas = useCallback(
+    (type: string) => {
+      const newId = `node_${Date.now()}`;
+      setNodes((nds) => {
+        const newY = 180 + (nds.length % 5) * 75;
+        const newX = 200 + (nds.length % 3) * 140;
+
+        let defaultData: any = { label: `New ${type.replace(/_/g, ' ')}` };
+        if (type === 'condition') {
+          defaultData = { logicalOperator: 'AND', rules: [] };
+        } else if (type === 'action_create_record') {
+          defaultData = { label: 'Create Linked Record', targetModule: 'projects', mapping: {} };
+        } else if (type === 'action_trigger_project_template') {
+          defaultData = {
+            label: 'Trigger Project Template',
+            templateId: '',
+            templateName: '',
+            projectTitle: '{{dealName}} - Delivery Project',
+            projectDescription: '',
+          };
+        } else if (type === 'action_send_email') {
+          defaultData = {
+            label: 'Send Email',
+            to: '{{email}}',
+            templateId: 'tmpl_default',
+            subject: 'Automation Update',
+          };
+        } else if (type === 'action_send_notification') {
+          defaultData = {
+            label: 'Broadcast Alert',
+            title: 'Workflow Notification',
+            message: '',
+            severity: 'info',
+          };
+        } else if (type === 'action_create_task') {
+          defaultData = {
+            label: 'Create Task',
+            taskTitle: 'Follow-up Action',
+            dueInDays: 2,
+            priority: 'medium',
+          };
+        } else if (type === 'action_update_field') {
+          defaultData = { label: 'Update Field', targetField: 'status', newValue: '' };
+        } else if (type === 'action_call_webhook') {
+          defaultData = {
+            label: 'Call Webhook',
+            url: 'https://hooks.example.com/events',
+            method: 'POST',
+          };
+        } else if (type === 'delay_timer') {
+          defaultData = { label: 'Wait Timer', duration: 2, unit: 'hours' };
+        }
+
+        const newNode: Node = {
+          id: newId,
+          type: type as any,
+          position: { x: newX, y: newY },
+          data: defaultData,
+        };
+        return [...nds, newNode];
+      });
+      setSelectedNodeId(newId);
+    },
     []
   );
 
-  const notifyChange = (newNodes: Node[], newEdges: Edge[]) => {
-    if (onGraphChange) {
-      onGraphChange(newNodes, newEdges);
-    }
-  };
-
-  const onNodesChange = useCallback(
-    (changes: any) => {
-      setNodes((nds) => {
-        const updated = applyNodeChanges(changes, nds);
-        notifyChange(updated, edges);
-        return updated;
-      });
-    },
-    [edges, onGraphChange]
-  );
-
-  const onEdgesChange = useCallback(
-    (changes: any) => {
-      setEdges((eds) => {
-        const updated = applyEdgeChanges(changes, eds);
-        notifyChange(nodes, updated);
-        return updated;
-      });
-    },
-    [nodes, onGraphChange]
-  );
-
-  const onConnect = useCallback(
-    (params: Connection) => {
-      setEdges((eds) => {
-        const updated = addEdge(
-          { ...params, animated: true, style: { strokeWidth: 2, stroke: '#6366f1' } },
-          eds
-        );
-        notifyChange(nodes, updated);
-        return updated;
-      });
-    },
-    [nodes, onGraphChange]
-  );
-
-  const onNodeClick = (_: React.MouseEvent, node: Node) => {
-    setSelectedNodeId(node.id);
-  };
-
-  const handleUpdateNodeData = (nodeId: string, newData: any) => {
-    setNodes((nds) => {
-      const updated = nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, ...newData } } : n));
-      notifyChange(updated, edges);
-      return updated;
-    });
-  };
-
-  const handleDeleteNode = (nodeId: string) => {
-    setNodes((nds) => {
-      const updatedNodes = nds.filter((n) => n.id !== nodeId);
-      const updatedEdges = edges.filter((e) => e.source !== nodeId && e.target !== nodeId);
-      setEdges(updatedEdges);
-      notifyChange(updatedNodes, updatedEdges);
-      return updatedNodes;
-    });
-    setSelectedNodeId(null);
-  };
-
-  const addNodeToCanvas = (type: string) => {
-    const newId = `node_${Date.now()}`;
-    const newY = 180 + (nodes.length % 5) * 75;
-    const newX = 200 + (nodes.length % 3) * 140;
-
-    let defaultData: any = { label: `New ${type.replace(/_/g, ' ')}` };
-    if (type === 'condition') {
-      defaultData = { logicalOperator: 'AND', rules: [] };
-    } else if (type === 'action_create_record') {
-      defaultData = { label: 'Create Linked Record', targetModule: 'projects', mapping: {} };
-    } else if (type === 'action_trigger_project_template') {
-      defaultData = {
-        label: 'Trigger Project Template',
-        templateId: '',
-        templateName: '',
-        projectTitle: '{{dealName}} - Delivery Project',
-        projectDescription: '',
-      };
-    } else if (type === 'action_send_email') {
-      defaultData = { label: 'Send Email', to: '{{email}}', templateId: 'tmpl_default', subject: 'Automation Update' };
-    } else if (type === 'action_send_notification') {
-      defaultData = { label: 'Broadcast Alert', title: 'Workflow Notification', message: '', severity: 'info' };
-    } else if (type === 'action_create_task') {
-      defaultData = { label: 'Create Task', taskTitle: 'Follow-up Action', dueInDays: 2, priority: 'medium' };
-    } else if (type === 'action_update_field') {
-      defaultData = { label: 'Update Field', targetField: 'status', newValue: '' };
-    } else if (type === 'action_call_webhook') {
-      defaultData = { label: 'Call Webhook', url: 'https://hooks.example.com/events', method: 'POST' };
-    } else if (type === 'delay_timer') {
-      defaultData = { label: 'Wait Timer', duration: 2, unit: 'hours' };
-    }
-
-    const newNode: Node = {
-      id: newId,
-      type: type as any,
-      position: { x: newX, y: newY },
-      data: defaultData,
-    };
-
-    const updatedNodes = [...nodes, newNode];
-    setNodes(updatedNodes);
-    notifyChange(updatedNodes, edges);
-    setSelectedNodeId(newNode.id);
-  };
-
   return (
     <div className="w-full h-[600px] relative bg-slate-950 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
-      {/* Node Palette Bar */}
       <div className="px-4 py-2.5 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2 z-10 backdrop-blur-md">
         <div className="flex items-center gap-2">
           <Layers size={15} className="text-amber-400" />
@@ -270,12 +250,11 @@ export const WorkflowCanvasInner: React.FC<WorkflowCanvasProps> = ({
         </div>
       </div>
 
-      {/* Main Flow Canvas */}
       <div className="flex-1 w-full h-full relative">
         <ReactFlow
           nodes={nodes}
           edges={edges}
-          nodeTypes={nodeTypes}
+          nodeTypes={WORKFLOW_NODE_TYPES}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={onConnect}

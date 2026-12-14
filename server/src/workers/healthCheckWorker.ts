@@ -1,5 +1,5 @@
 import { Worker, Job } from 'bullmq';
-import { createRedisConnection } from '../config/redis.js';
+import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { QUEUE_NAMES, ScheduledJobPayload } from '../queues/index.js';
 import { prisma } from '../config/db.js';
 import { withTenantTx } from '../utils/tenantTx.js';
@@ -204,7 +204,7 @@ export function createHealthCheckWorker(concurrency = 2): Worker {
       }
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency,
     }
   );

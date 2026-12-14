@@ -49,14 +49,14 @@ settingsRouter.get('/workflows/logs', getWorkflowExecutionLogs);
 settingsRouter.post('/workflows', requireTenantAdmin, createWorkflowRule);
 settingsRouter.put('/workflows/:id', requireTenantAdmin, updateWorkflowRule);
 settingsRouter.delete('/workflows/:id', requireTenantAdmin, deleteWorkflowRule);
-settingsRouter.post('/workflows/execute', executeWorkflowRule);
+settingsRouter.post('/workflows/execute', requireTenantAdmin, executeWorkflowRule);
 
 // 4. Scheduled Cron Runner & Webhook Testing
 settingsRouter.post('/cron/:id/run', requireTenantAdmin, runScheduledCronJobNow);
-settingsRouter.post('/webhooks/inbound/:id', triggerInboundAutomationWebhook);
+settingsRouter.post('/webhooks/inbound/:id', requireTenantAdmin, triggerInboundAutomationWebhook);
 
 // 5. Unified System & Compliance Audit Logs
-settingsRouter.get('/audit-logs', getUnifiedAuditLogs);
+settingsRouter.get('/audit-logs', requireTenantAdmin, getUnifiedAuditLogs);
 
 // 6. RBAC Profiles & Roles
 settingsRouter.get('/profiles', getProfiles);
@@ -74,7 +74,7 @@ settingsRouter.post('/users', requireTenantAdmin, createOrUpdateUser);
 settingsRouter.put('/users/:id', requireTenantAdmin, createOrUpdateUser);
 
 // 8. Outgoing Email Credentials & Templates
-settingsRouter.get('/email', getEmailConfig);
+settingsRouter.get('/email', requireTenantAdmin, getEmailConfig);
 settingsRouter.post('/email', requireTenantAdmin, updateEmailConfig);
 settingsRouter.put('/email', requireTenantAdmin, updateEmailConfig);
 settingsRouter.post('/email/test', requireTenantAdmin, testEmailConnection);

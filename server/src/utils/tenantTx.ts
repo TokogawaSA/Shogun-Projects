@@ -1,14 +1,27 @@
-import { Prisma, PrismaClient } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
+import { BoundedTtlMap } from '../infra/boundedTtlMap.js';
+import {
+  toTenantUuid,
+  resolveCachedCanonicalTenantId,
+  UUID_REGEX,
+} from './popiaTenantRls.js';
 
 export type TenantTransactionCallback<T> = (
   tx: Prisma.TransactionClient,
   tenantId: string
 ) => Promise<T>;
 
+// Short-lived cache of verified Tenant IDs to avoid redundant round-trips on hot paths
+const verifiedTenantCache = new BoundedTtlMap<string, string>({
+  maxSize: 2000,
+  defaultTtlMs: 30_000,
+});
+
 /**
  * Execute database operations inside an isolated Prisma transaction.
- * Validates tenant existence and passes the transaction client to the callback.
+ * Binds BOTH `app.current_tenant_id` (canonical CUID/UUID) AND `app.current_tenant_uuid` (RFC-4122 UUIDv5)
+ * in a single statement so CUID tables and `@db.Uuid` tables work seamlessly inside one RLS transaction.
  */
 export async function withTenantTx<T>(
   tenantId: string,
@@ -17,33 +30,67 @@ export async function withTenantTx<T>(
     maxWait?: number;
     timeout?: number;
     isolationLevel?: Prisma.TransactionIsolationLevel;
+    enforceRlsRole?: boolean;
   }
 ): Promise<T> {
-  if (!tenantId) {
+  const rawInput = (tenantId || '').trim();
+  if (!rawInput) {
     throw new Error('Tenant ID is required for multi-tenant database operations.');
   }
 
+  const enforceRole = options?.enforceRlsRole !== false;
+
   return prisma.$transaction(
     async (tx) => {
-      // 1. Verify tenant validity
-      const tenant = await tx.tenant.findUnique({
-        where: { id: tenantId },
-        select: { id: true },
-      });
+      // 1. Resolve canonical Tenant.id (handles direct CUID/UUID as well as UUIDv5 from @db.Uuid tables)
+      let canonicalTenantId = verifiedTenantCache.get(rawInput) || resolveCachedCanonicalTenantId(rawInput);
 
-      if (!tenant) {
-        throw new Error(`Tenant with ID "${tenantId}" does not exist.`);
+      if (!canonicalTenantId) {
+        const directMatch = await tx.tenant.findUnique({
+          where: { id: rawInput },
+          select: { id: true },
+        });
+
+        if (directMatch) {
+          canonicalTenantId = directMatch.id;
+        } else if (UUID_REGEX.test(rawInput)) {
+          // Reverse-lookup CUID tenant whose deterministic UUIDv5 matches rawInput
+          const normalizedUuid = rawInput.toLowerCase();
+          const allTenants = await tx.tenant.findMany({ select: { id: true } });
+          for (const t of allTenants) {
+            if (toTenantUuid(t.id) === normalizedUuid) {
+              canonicalTenantId = t.id;
+              break;
+            }
+          }
+        }
       }
 
-      // 2. Bind active tenant context into PostgreSQL session for RLS policies
+      if (!canonicalTenantId) {
+        throw new Error(`Tenant with ID "${rawInput}" does not exist.`);
+      }
+
+      verifiedTenantCache.set(rawInput, canonicalTenantId);
+      verifiedTenantCache.set(canonicalTenantId, canonicalTenantId);
+      const tenantUuid = toTenantUuid(canonicalTenantId);
+
+      // 2. Bind both canonical tenant ID and UUIDv5 into PostgreSQL session in a single round-trip
       try {
-        await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantId}, true)`;
+        await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${canonicalTenantId}, true), set_config('app.current_tenant_uuid', ${tenantUuid}, true)`;
       } catch {
         // Non-PostgreSQL or mock transaction environment fallback
       }
 
-      // 3. Execute callback within transaction boundary
-      return callback(tx, tenantId);
+      // 3. Enforce non-superuser RLS role so FORCE ROW LEVEL SECURITY applies even when pool connects as superuser
+      if (enforceRole) {
+        try {
+          await tx.$executeRawUnsafe('SET LOCAL ROLE shogun_rls_enforced');
+        } catch {
+          // Managed cloud DB roles without SET ROLE privilege still enforce FORCE RLS natively
+        }
+      }
+
+      return callback(tx, canonicalTenantId);
     },
     {
       maxWait: options?.maxWait ?? 5000,

@@ -1,6 +1,6 @@
 import { Worker, Job } from 'bullmq';
 import nodemailer from 'nodemailer';
-import { createRedisConnection } from '../config/redis.js';
+import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { QUEUE_NAMES, EmailJobPayload } from '../queues/index.js';
 import { prisma } from '../config/db.js';
 import { withTenantTx } from '../utils/tenantTx.js';
@@ -141,7 +141,7 @@ export function createEmailWorker(concurrency = 5): Worker {
       return await sendEmailMessage(job.data as EmailJobPayload);
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency,
     }
   );

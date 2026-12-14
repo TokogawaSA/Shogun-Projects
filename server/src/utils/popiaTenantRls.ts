@@ -1,8 +1,9 @@
 import crypto from 'node:crypto';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
+import { BoundedTtlMap } from '../infra/boundedTtlMap.js';
 
-const UUID_REGEX =
+export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // RFC 4122 DNS Namespace UUID used to deterministically map legacy CUID tenant IDs to UUIDv5
@@ -11,11 +12,20 @@ const POPIA_TENANT_NAMESPACE_BYTES = Buffer.from(
   'hex'
 );
 
+// Bidirectional bounded cache mapping deterministic UUIDv5 -> canonical Tenant.id (CUID or UUID)
+const uuidToCanonicalTenantId = new BoundedTtlMap<string, string>({
+  maxSize: 5000,
+  defaultTtlMs: 60 * 60 * 1000,
+});
+
+export function resolveCachedCanonicalTenantId(maybeUuid: string): string | undefined {
+  return uuidToCanonicalTenantId.get(maybeUuid.trim().toLowerCase());
+}
+
 /**
  * Normalize a tenant identifier to a canonical PostgreSQL UUID (`@db.Uuid`).
- * - If `tenantId` is already a valid UUID, returns it normalized in lowercase.
- * - If `tenantId` is a CUID or custom slug (e.g. from legacy `tenants.id`), derives a
- *   deterministic RFC 4122 UUIDv5 so `@db.Uuid` columns and PostgreSQL RLS policies remain 100% consistent.
+ * Also caches the reverse mapping `uuid -> rawTenantId` so webhooks/workers holding a UUIDv5
+ * can seamlessly resolve the canonical `tenants.id` primary key.
  */
 export function toTenantUuid(tenantId: string): string {
   const trimmed = (tenantId || '').trim();
@@ -38,13 +48,16 @@ export function toTenantUuid(tenantId: string): string {
   bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC 4122 variant
 
   const hex = bytes.toString('hex');
-  return [
+  const derivedUuid = [
     hex.slice(0, 8),
     hex.slice(8, 12),
     hex.slice(12, 16),
     hex.slice(16, 20),
     hex.slice(20, 32),
   ].join('-');
+
+  uuidToCanonicalTenantId.set(derivedUuid, trimmed);
+  return derivedUuid;
 }
 
 export interface PopiaRlsTxOptions {
@@ -54,11 +67,8 @@ export interface PopiaRlsTxOptions {
 }
 
 /**
- * Execute database operations on POPIA governance tables inside a PostgreSQL transaction
- * with `app.current_tenant_id` bound for Row-Level Security (RLS) enforcement.
- * When `enforceRlsRole` is true (default), switches the local transaction role to
- * `shogun_rls_enforced` (`NOSUPERUSER NOBYPASSRLS`) so RLS is strictly enforced even
- * if the pool connects via a PostgreSQL superuser in local/test environments.
+ * Execute database operations on `@db.Uuid` POPIA/AI/Messaging tables inside a PostgreSQL transaction
+ * with both `app.current_tenant_id` and `app.current_tenant_uuid` bound for Row-Level Security (RLS).
  */
 export async function withPopiaRlsTx<T>(
   tenantId: string,
@@ -70,7 +80,7 @@ export async function withPopiaRlsTx<T>(
 
   return prisma.$transaction(
     async (tx) => {
-      await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantUuid}, true)`;
+      await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${tenantUuid}, true), set_config('app.current_tenant_uuid', ${tenantUuid}, true)`;
 
       if (enforceRole) {
         try {

@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { toTenantUuid, withPopiaRlsTx } from '../utils/popiaTenantRls.js';
+import { insertChainedPopiaAuditLog } from './auditIntegrityService.js';
 
 export const SARS_STATUTORY_RETENTION_DAYS = 1825; // 5 years (SARS Tax Administration Act 28 of 2011 s29)
 
@@ -77,17 +78,15 @@ export interface AppendPopiaAuditParams {
  */
 export async function appendPopiaAuditLog(params: AppendPopiaAuditParams) {
   return withPopiaRlsTx(params.tenantId, async (tx, tenantUuid) => {
-    return tx.popiaAuditLog.create({
-      data: {
-        tenantId: tenantUuid,
-        actorUserId: params.actorUserId ?? null,
-        actorAgent: params.actorAgent ?? 'human',
-        action: params.action,
-        entityType: params.entityType,
-        entityId: params.entityId,
-        fieldsAccessed: params.fieldsAccessed as Prisma.InputJsonValue,
-        ipAddress: params.ipAddress ?? null,
-      },
+    return insertChainedPopiaAuditLog(tx, {
+      tenantId: tenantUuid,
+      actorUserId: params.actorUserId ?? null,
+      actorAgent: params.actorAgent ?? 'human',
+      action: params.action,
+      entityType: params.entityType,
+      entityId: params.entityId,
+      fieldsAccessed: params.fieldsAccessed as Prisma.InputJsonValue,
+      ipAddress: params.ipAddress ?? null,
     });
   });
 }
@@ -361,25 +360,23 @@ export async function exportSubjectData(
         orderBy: { capturedAt: 'desc' },
       });
 
-      const log = await tx.popiaAuditLog.create({
-        data: {
-          tenantId: tenantUuid,
-          actorUserId: options?.actorUserId ?? null,
-          actorAgent: options?.actorAgent ?? 'human',
-          action: 'EXPORT_PII',
-          entityType: subjectType,
-          entityId: subjectId,
-          fieldsAccessed: {
-            subjectFields: Object.keys(subjectRecord || {}),
-            consentRecordsCount: consents.length,
-            projectsCount: projects.length,
-            dealsCount: deals.length,
-            quotesCount: quotes.length,
-            invoicesCount: invoices.length,
-            bookingsCount: bookings.length,
-          },
-          ipAddress: options?.ipAddress ?? null,
+      const log = await insertChainedPopiaAuditLog(tx, {
+        tenantId: tenantUuid,
+        actorUserId: options?.actorUserId ?? null,
+        actorAgent: options?.actorAgent ?? 'human',
+        action: 'EXPORT_PII',
+        entityType: subjectType,
+        entityId: subjectId,
+        fieldsAccessed: {
+          subjectFields: Object.keys(subjectRecord || {}),
+          consentRecordsCount: consents.length,
+          projectsCount: projects.length,
+          dealsCount: deals.length,
+          quotesCount: quotes.length,
+          invoicesCount: invoices.length,
+          bookingsCount: bookings.length,
         },
+        ipAddress: options?.ipAddress ?? null,
       });
 
       return {
@@ -887,41 +884,37 @@ export async function executeRightToErasure(
       });
 
       if (withdrawResult.count > 0) {
-        await tx.popiaAuditLog.create({
-          data: {
-            tenantId: tenantUuid,
-            actorUserId: actorUserId ?? null,
-            actorAgent: options?.actorAgent ?? 'human',
-            action: 'CONSENT_CHANGE',
-            entityType: subjectType,
-            entityId: subjectId,
-            fieldsAccessed: {
-              consentsWithdrawn: withdrawResult.count,
-              trigger: 'right_to_erasure',
-            },
-            ipAddress: options?.ipAddress ?? null,
-          },
-        });
-      }
-
-      const erasureAudit = await tx.popiaAuditLog.create({
-        data: {
+        await insertChainedPopiaAuditLog(tx, {
           tenantId: tenantUuid,
           actorUserId: actorUserId ?? null,
           actorAgent: options?.actorAgent ?? 'human',
-          action: actionTaken === 'deleted' ? 'DELETE' : 'ANONYMIZE',
+          action: 'CONSENT_CHANGE',
           entityType: subjectType,
           entityId: subjectId,
           fieldsAccessed: {
-            scrubbedFields,
-            sarsLegalHold: legalHoldActive,
-            retainedInvoiceCount: retainedInvoices.length,
-            retainedInvoiceTotalAmount,
-            retainUntil,
-            reason: options?.reason ?? 'POPIA Section 24 Right to Erasure',
+            consentsWithdrawn: withdrawResult.count,
+            trigger: 'right_to_erasure',
           },
           ipAddress: options?.ipAddress ?? null,
+        });
+      }
+
+      const erasureAudit = await insertChainedPopiaAuditLog(tx, {
+        tenantId: tenantUuid,
+        actorUserId: actorUserId ?? null,
+        actorAgent: options?.actorAgent ?? 'human',
+        action: actionTaken === 'deleted' ? 'DELETE' : 'ANONYMIZE',
+        entityType: subjectType,
+        entityId: subjectId,
+        fieldsAccessed: {
+          scrubbedFields,
+          sarsLegalHold: legalHoldActive,
+          retainedInvoiceCount: retainedInvoices.length,
+          retainedInvoiceTotalAmount,
+          retainUntil,
+          reason: options?.reason ?? 'POPIA Section 24 Right to Erasure',
         },
+        ipAddress: options?.ipAddress ?? null,
       });
 
       return {

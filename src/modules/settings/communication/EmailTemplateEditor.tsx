@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import DOMPurify from 'dompurify';
 import {
   FileCode,
   Plus,
@@ -344,8 +345,13 @@ export const EmailTemplateEditor: React.FC = () => {
                       className="w-full p-4 text-xs font-mono bg-slate-950 border border-slate-800 rounded-xl text-sky-200 focus:outline-none focus:border-sky-500 leading-relaxed"
                     />
                   ) : (
-                    <div className="p-5 rounded-xl bg-white border border-slate-300 min-h-[300px] text-slate-900 shadow-inner">
-                      <div dangerouslySetInnerHTML={{ __html: getRenderedPreview() }} />
+                    <div className="rounded-xl bg-white border border-slate-300 min-h-[300px] overflow-hidden shadow-inner">
+                      <iframe
+                        title="Sanitized Email Template Preview"
+                        sandbox=""
+                        srcDoc={DOMPurify.sanitize(getRenderedPreview(), { WHOLE_DOCUMENT: false })}
+                        className="w-full min-h-[300px] border-0 bg-white"
+                      />
                     </div>
                   )}
                 </div>

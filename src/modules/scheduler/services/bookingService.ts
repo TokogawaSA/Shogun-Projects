@@ -1,7 +1,7 @@
 /**
  * Scheduler & Booking Client Service
  *
- * Communicates directly with backend REST API at /api/bookings and /api/public/bookings.
+ * Communicates directly with backend REST API at /api/v1/bookings and /api/v1/public/bookings.
  */
 
 import { apiClient } from '../../../services/api';
@@ -25,13 +25,9 @@ export const DEFAULT_WEEKLY_SCHEDULE: WeeklySchedule = {
 };
 
 class BookingService {
-  // ==========================================
-  // Bookings CRUD
-  // ==========================================
-
   async getBookings(filters?: BookingFilters): Promise<Booking[]> {
     try {
-      const data = await apiClient.get<Booking[]>('/api/bookings', { params: filters });
+      const data = await apiClient.get<Booking[]>('/bookings', { params: filters });
       return Array.isArray(data) ? data : [];
     } catch (err) {
       console.error('[BookingService] Failed to fetch bookings:', err);
@@ -40,28 +36,24 @@ class BookingService {
   }
 
   async getBooking(id: string): Promise<Booking> {
-    return await apiClient.get<Booking>(`/api/bookings/${id}`);
+    return await apiClient.get<Booking>(`/bookings/${id}`);
   }
 
   async createBooking(payload: Partial<Booking>): Promise<Booking> {
-    return await apiClient.post<Booking>('/api/bookings', payload);
+    return await apiClient.post<Booking>('/bookings', payload);
   }
 
   async updateBooking(id: string, updates: Partial<Booking>): Promise<Booking> {
-    return await apiClient.patch<Booking>(`/api/bookings/${id}`, updates);
+    return await apiClient.patch<Booking>(`/bookings/${id}`, updates);
   }
 
   async deleteBooking(id: string): Promise<void> {
-    await apiClient.delete(`/api/bookings/${id}`);
+    await apiClient.delete(`/bookings/${id}`);
   }
-
-  // ==========================================
-  // Booking Types
-  // ==========================================
 
   async getBookingTypes(userId?: string): Promise<BookingType[]> {
     try {
-      const data = await apiClient.get<BookingType[]>('/api/bookings/types', {
+      const data = await apiClient.get<BookingType[]>('/bookings/types', {
         params: userId ? { userId } : undefined,
       });
       return Array.isArray(data) ? data : [];
@@ -72,24 +64,20 @@ class BookingService {
   }
 
   async createBookingType(payload: Partial<BookingType>): Promise<BookingType> {
-    return await apiClient.post<BookingType>('/api/bookings/types', payload);
+    return await apiClient.post<BookingType>('/bookings/types', payload);
   }
 
   async updateBookingType(id: string, updates: Partial<BookingType>): Promise<BookingType> {
-    return await apiClient.patch<BookingType>(`/api/bookings/types/${id}`, updates);
+    return await apiClient.patch<BookingType>(`/bookings/types/${id}`, updates);
   }
 
   async deleteBookingType(id: string): Promise<void> {
-    await apiClient.delete(`/api/bookings/types/${id}`);
+    await apiClient.delete(`/bookings/types/${id}`);
   }
-
-  // ==========================================
-  // Availability
-  // ==========================================
 
   async getAvailability(userId?: string): Promise<UserAvailability> {
     try {
-      const data = await apiClient.get<UserAvailability>('/api/bookings/availability', {
+      const data = await apiClient.get<UserAvailability>('/bookings/availability', {
         params: userId ? { userId } : undefined,
       });
       if (data) return data;
@@ -101,27 +89,23 @@ class BookingService {
       id: '',
       tenantId: '',
       userId: userId || '',
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Johannesburg',
       weeklySchedule: DEFAULT_WEEKLY_SCHEDULE,
       slotStepMin: 30,
     };
   }
 
   async updateAvailability(payload: Partial<UserAvailability>): Promise<UserAvailability> {
-    return await apiClient.put<UserAvailability>('/api/bookings/availability', payload);
+    return await apiClient.put<UserAvailability>('/bookings/availability', payload);
   }
 
-  // ==========================================
-  // Public Client Booking APIs
-  // ==========================================
-
   async getPublicBookingTypeMeta(hostId: string, slug: string): Promise<{ host: any; bookingType: BookingType }> {
-    return await apiClient.get(`/api/public/bookings/host/${hostId}/type/${slug}`);
+    return await apiClient.get(`/public/bookings/host/${hostId}/type/${slug}`);
   }
 
   async getPublicSlots(hostUserId: string, date: string, bookingTypeId?: string): Promise<TimeSlot[]> {
     try {
-      const data = await apiClient.get<TimeSlot[]>('/api/public/bookings/slots', {
+      const data = await apiClient.get<TimeSlot[]>('/public/bookings/slots', {
         params: { hostUserId, date, bookingTypeId },
       });
       return Array.isArray(data) ? data : [];
@@ -133,7 +117,7 @@ class BookingService {
 
   async schedulePublicBooking(payload: any): Promise<{ success: boolean; booking: Booking }> {
     return await apiClient.post<{ success: boolean; booking: Booking }>(
-      '/api/public/bookings/schedule',
+      '/public/bookings/schedule',
       payload
     );
   }

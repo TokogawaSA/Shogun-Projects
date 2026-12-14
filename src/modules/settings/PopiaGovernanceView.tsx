@@ -174,7 +174,7 @@ export const PopiaGovernanceView: React.FC = () => {
         type: 'success',
         message: nextValue
           ? 'POPIA Section 72 MCP AI Processing enabled (outbound SA PII automatically redacted via local Redis vault).'
-          : 'POPIA Section 72 MCP AI Processing disabled (all /api/mcp agent calls blocked with 403 Forbidden).',
+          : 'POPIA Section 72 MCP AI Processing disabled (all /api/v1/mcp agent calls blocked with 403 Forbidden).',
       });
     } catch (err: any) {
       setPolicyBanner({

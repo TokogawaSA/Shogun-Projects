@@ -16,14 +16,14 @@ graph TD
     subgraph Client & Edge
         SPA["React 19 SPA + TanStack Query"]
         PORTAL["External Client Portal & Public Booking/Forms"]
-        OFFLINE["Planned: IndexedDB Offline Mutation Queue"]
+        OFFLINE["Implemented: IndexedDB Offline Mutation Queue"]
     end
 
     subgraph South African Compute Boundary - SAST
-        API["Express REST API + Tenant RLS Guard"]
+        API["Express REST API + Tenant RLS Guard + Redis Idempotency"]
         WS["Socket.io Gateway + Redis Pub/Sub"]
         MCP["MCP Gateway + POPIA PII Redactor"]
-        WORKERS["BullMQ Workers: POPIA, B-BBEE, Accounting, E-Commerce, Social"]
+        WORKERS["BullMQ Workers: POPIA, B-BBEE, Accounting, E-Commerce, Social, WhatsApp"]
     end
 
     subgraph Local ZA Persistence & Storage
@@ -36,17 +36,17 @@ graph TD
         PEACH["Peach Payments V2: Card, PayShap, Capitec Pay, PayByBank"]
         ACCT["Sage Business Cloud SA & Xero"]
         LLM["Offshore LLM Inference - Redacted Tokens Only"]
-        WA["Planned: Meta WhatsApp Business Cloud API"]
+        WA["Implemented: Meta WhatsApp Business Cloud API"]
     end
 
-    SPA -.-> OFFLINE
+    SPA --> OFFLINE
     SPA & PORTAL --> API & WS
     API --> PG & REDIS & S3
     WORKERS --> PG & REDIS
     MCP --> REDIS
     MCP -->|"Sanitized Tokens Only"| LLM
     API & WORKERS --> PEACH & ACCT
-    WORKERS -.-> WA
+    WORKERS --> WA
 ```
 
 ---
@@ -60,7 +60,7 @@ Implemented in [healthRoutes.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunat
   - Mandatory TLS (`rejectUnauthorized: true`) for PostgreSQL and Redis in production, with PgBouncer transaction-pooling compatibility.
   - Tenant-isolated object storage prefixes (`tenants/<tenantId>/...`) and short-lived pre-signed URLs bounded by `PRESIGNED_URL_TTL_SECONDS`.
 - **Residency & Compliance Health Probe:**
-  - `GET /api/v1/health/residency` (and `/api/health/residency`) returns live database connectivity, `pg_stat_ssl` session encryption status, Redis TLS state, active region, PgBouncer pooling configuration, and explicit `section19SecuritySafeguards` / `section72CrossBorderTransferControls` compliance flags.
+  - `GET /api/v1/health/residency` returns live database connectivity, `pg_stat_ssl` session encryption status, Redis TLS state, active region, PgBouncer pooling configuration, and explicit `section19SecuritySafeguards` / `section72CrossBorderTransferControls` compliance flags.
 
 ---
 
@@ -70,7 +70,7 @@ Implemented in [healthRoutes.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunat
 
 Implemented in [popiaRoutes.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/routes/popiaRoutes.ts), [popiaDsrService.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/services/popiaDsrService.ts), and [popiaWorker.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/workers/popiaWorker.ts):
 
-- **Access Control:** All `/api/v1/compliance/popia` (and `/api/compliance/popia`) endpoints are restricted by `requireInformationOfficerOrAdmin` to Tenant Administrators or designated Information / Deputy Information / Compliance Officers (checked against both user role and RBAC `Role` / `Profile` names).
+- **Access Control:** All `/api/v1/compliance/popia` endpoints are restricted by `requireInformationOfficerOrAdmin` to Tenant Administrators or designated Information / Deputy Information / Compliance Officers (checked against both user role and RBAC `Role` / `Profile` names).
 - **Database Models (RLS-protected via `withPopiaRlsTx`):**
   - `PopiaConsentRecord` — tracks subject consent grants/withdrawals per processing purpose.
   - `PopiaRetentionPolicy` — defines per-module (`leads`, `contacts`, `accounts`, `deals`, `audit_logs`) retention windows (`1–36500` days) and expiry actions (`anonymize` or `hard_delete`).
@@ -139,7 +139,7 @@ Implemented in [server/src/modules/accounting/index.ts](file:///c:/Users/User/On
 - **Adapters:** `SageSouthAfricaAdapter` (`SAGE_ZA`) and `XeroAdapter` (`XERO`) behind a unified `AccountingAdapter` interface.
 - **Credential Security:** Per-tenant credentials stored encrypted in `TenantAccountingConnection.encryptedCredentials` ([accountingCrypto.ts](file:///c:/Users/User/OneDrive/Desktop/Shogunate%20Solutions/Shogun%20Projects/server/src/modules/accounting/accountingCrypto.ts)) and masked on API reads.
 - **Event-Driven Queue:** Syncs `invoice.issued`, `invoice.paid`, and `expense.approved` events via `shogun-accounting-sync-queue` (5-attempt exponential backoff) with default SA sales account (`200`) and VAT tax type (`OUTPUT3`) mappings.
-- **Tenant Admin Endpoints (`/api/v1/accounting` & `/api/accounting`):**
+- **Tenant Admin Endpoints (`/api/v1/accounting`):**
   - `GET /connections`, `PUT /connections/:provider` (`SAGE_ZA` | `XERO`)
   - `POST /connections/:provider/test` — verifies live adapter connectivity.
   - `GET /queue-monitor` — inspects BullMQ queue health and recent sync history.
@@ -156,7 +156,7 @@ Implemented in [saCalendarService.ts](file:///c:/Users/User/OneDrive/Desktop/Sho
   - Supports tenant-specific shutdown windows (e.g., *December Builder's Shutdown* for AEC/construction firms).
 - **Models:** `WorkingCalendar` (with shared global ZA baseline `GLOBAL_ZA_CALENDAR_ID`) and `PublicHoliday`.
 - **Scheduling & Capacity Integration:** Powers Gantt working-day duration calculations (`addWorkingDays`, `countWorkingDays`) and PPM team capacity (`calculateAvailableTeamCapacity`).
-- **Endpoints (`/api/v1/calendars` & `/api/calendars`):**
+- **Endpoints (`/api/v1/calendars`):**
   - `GET /?year=YYYY` — returns active calendar, holiday list, and annual working-day/hour stats.
   - `PUT /default` — configures tenant `workDays` and `dailyWorkHours` (Admin).
   - `POST /holidays` — adds ad-hoc or custom tenant holiday (Admin).
@@ -178,5 +178,6 @@ Implemented in [saCalendarService.ts](file:///c:/Users/User/OneDrive/Desktop/Sho
 | Peach Payments V2 Checkout & HMAC Webhooks | **Implemented** | `server/src/services/peachPaymentsService.ts`, `paymentRoutes.ts` |
 | Sage Business Cloud SA & Xero Accounting Sync | **Implemented** | `server/src/modules/accounting/`, `accountingSyncWorker.ts` |
 | SA Statutory Holidays, Observed Mondays & Builder's Shutdown | **Implemented** | `server/src/services/saCalendarService.ts`, `calendarRoutes.ts` |
-| IndexedDB Offline Mutation Queue (Load-Shedding Resilience) | **Planned** | Target: SPA client edge (`TanStack Query` persistence) |
-| Meta WhatsApp Business Cloud API Worker | **Planned** | Target: BullMQ notification & client approval channel |
+| External Client Portal & Stakeholder Magic-Link / OTP Auth | **Implemented** | `server/src/routes/portalAuthRoutes.ts`, `portalRoutes.ts`, `src/modules/portal/` |
+| IndexedDB Offline Mutation Queue & Redis Idempotency Guard | **Implemented** | `src/lib/offlineSync/`, `OfflineSyncIndicator.tsx`, `server/src/middleware/idempotencyMiddleware.ts` |
+| Meta WhatsApp Business Cloud API Worker & Interactive Approvals | **Implemented** | `server/src/modules/whatsapp/`, `whatsappWebhookRoutes.ts`, `whatsappWorker.ts` |

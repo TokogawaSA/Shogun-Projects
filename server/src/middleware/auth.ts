@@ -1,65 +1,110 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
-import { AuthUserClaims } from '../types/auth.js';
+import { AuthUserClaims, EXTERNAL_CLIENT_ROLE } from '../types/auth.js';
 
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
   throw new Error('[FATAL SECURITY EXCEPTION] JWT_SECRET must be explicitly defined in environment variables for production execution.');
 }
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production_32chars_min';
+export const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production_32chars_min';
 
-/**
- * Middleware: Extract and verify multi-tenant JWT token
- */
-export function authenticateTenant(req: Request, res: Response, next: NextFunction): void {
+function decodeBearerClaims(req: Request, res: Response): AuthUserClaims | null {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     res.status(401).json({
       error: 'Unauthorized: Missing or malformed Authorization header. Expected Bearer token.',
     });
-    return;
+    return null;
   }
 
   const token = authHeader.substring(7).trim();
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as AuthUserClaims;
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as AuthUserClaims;
 
     if (!decoded || !decoded.userId || !decoded.tenantId) {
       res.status(401).json({
         error: 'Unauthorized: Invalid token payload. Missing tenantId or userId.',
       });
-      return;
+      return null;
     }
 
-    const claims = {
+    const role = decoded.role || 'developer';
+    const isExternalClient =
+      role === EXTERNAL_CLIENT_ROLE || decoded.scope === 'EXTERNAL_CLIENT_PORTAL';
+
+    return {
       userId: decoded.userId,
       tenantId: decoded.tenantId,
       email: decoded.email,
-      role: decoded.role || 'developer',
-      isTenantAdmin: Boolean(decoded.isTenantAdmin),
+      role,
+      isTenantAdmin: isExternalClient ? false : Boolean(decoded.isTenantAdmin),
       profileId: decoded.profileId || null,
       roleId: decoded.roleId || null,
+      accountId: decoded.accountId || null,
+      contactId: decoded.contactId || null,
+      scope: isExternalClient ? 'EXTERNAL_CLIENT_PORTAL' : 'INTERNAL',
     };
-
-    req.user = claims;
-    req.tenantContext = claims;
-    req.tenantId = claims.tenantId;
-
-    next();
   } catch (err: any) {
     if (err.name === 'TokenExpiredError') {
       res.status(401).json({
         error: 'Unauthorized: Authentication token has expired. Please re-authenticate.',
       });
-      return;
+      return null;
     }
 
     res.status(401).json({
       error: 'Unauthorized: Invalid or tampered authentication token.',
     });
+    return null;
   }
+}
+
+/**
+ * Middleware: Extract and verify internal multi-tenant JWT token.
+ * Strictly denies EXTERNAL_CLIENT portal tokens from accessing internal CRM, PPM, or Settings routes.
+ */
+export function authenticateTenant(req: Request, res: Response, next: NextFunction): void {
+  const claims = decodeBearerClaims(req, res);
+  if (!claims) return;
+
+  if (claims.role === EXTERNAL_CLIENT_ROLE || claims.scope === 'EXTERNAL_CLIENT_PORTAL') {
+    res.status(403).json({
+      error: 'Forbidden: External client portal tokens cannot access internal workspace routes.',
+    });
+    return;
+  }
+
+  req.user = claims;
+  req.tenantContext = claims;
+  req.tenantId = claims.tenantId;
+
+  next();
+}
+
+/**
+ * Middleware: Extract and verify Portal JWT (EXTERNAL_CLIENT) or internal tenant JWT
+ * for scoped Client Portal routes.
+ */
+export function authenticatePortalSession(req: Request, res: Response, next: NextFunction): void {
+  const claims = decodeBearerClaims(req, res);
+  if (!claims) return;
+
+  if (claims.role === EXTERNAL_CLIENT_ROLE || claims.scope === 'EXTERNAL_CLIENT_PORTAL') {
+    if (!claims.accountId || !claims.contactId) {
+      res.status(403).json({
+        error: 'Forbidden: External client portal token is missing required accountId or contactId scope.',
+      });
+      return;
+    }
+  }
+
+  req.user = claims;
+  req.tenantContext = claims;
+  req.tenantId = claims.tenantId;
+
+  next();
 }
 
 /**

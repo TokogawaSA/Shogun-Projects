@@ -1,5 +1,5 @@
 import { Worker, Job } from 'bullmq';
-import { createRedisConnection } from '../config/redis.js';
+import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { QUEUE_NAMES, DealStageUpdatedPayload, TaskStatusChangedPayload } from '../queues/index.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { prisma } from '../config/db.js';
@@ -288,7 +288,7 @@ export function createWorkflowWorker(concurrency = 5): Worker {
       }
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency,
     }
   );

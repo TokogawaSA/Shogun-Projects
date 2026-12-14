@@ -63,6 +63,7 @@ export const SettingsHeader: React.FC<SettingsHeaderProps> = ({
           email: 'Outgoing Email Server',
           templates: 'Email Templates',
           notifications: 'Notification Dispatcher',
+          social: 'Social Media Platforms',
           company: 'Company Branding',
           fiscal: 'Currency & Fiscal Settings',
           audit: 'Unified Audit Trail',

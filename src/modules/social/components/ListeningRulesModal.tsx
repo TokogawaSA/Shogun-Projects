@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   X,
   Sliders,
   Plus,
   Trash2,
+  Edit3,
   Check,
   Loader2,
   AlertCircle,
@@ -11,6 +12,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { socialApi } from '../services/socialApi';
+import { useSettings } from '../../../context/SettingsContext';
 import { SocialListeningRule } from '../../../types/social';
 
 interface ListeningRulesModalProps {
@@ -19,23 +21,44 @@ interface ListeningRulesModalProps {
   onRulesChanged?: () => void;
 }
 
-const AVAILABLE_PLATFORMS = [
-  { id: 'twitter', label: 'Twitter / X' },
-  { id: 'linkedin', label: 'LinkedIn' },
-  { id: 'facebook', label: 'Facebook' },
-  { id: 'instagram', label: 'Instagram' },
-  { id: 'reddit', label: 'Reddit' },
-  { id: 'youtube', label: 'YouTube' },
-];
+function formatPlatformLabel(id: string): string {
+  const labels: Record<string, string> = {
+    twitter: 'Twitter / X',
+    linkedin: 'LinkedIn',
+    facebook: 'Facebook',
+    instagram: 'Instagram',
+    reddit: 'Reddit',
+    youtube: 'YouTube',
+    whatsapp: 'WhatsApp',
+  };
+  return labels[id.toLowerCase()] || id.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
 
 export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
   isOpen,
   onClose,
   onRulesChanged,
 }) => {
+  const { getPicklistValues, canPerformModuleAction } = useSettings();
+
+  const canCreate = canPerformModuleAction('social', 'create');
+  const canEdit = canPerformModuleAction('social', 'edit');
+  const canDelete = canPerformModuleAction('social', 'delete');
+
+  const availablePlatforms = useMemo(() => {
+    const configured = getPicklistValues('social', 'platform');
+    const list =
+      configured.length > 0
+        ? configured
+        : ['twitter', 'linkedin', 'facebook', 'instagram', 'reddit', 'youtube', 'whatsapp'];
+    return list.map((id) => ({ id, label: formatPlatformLabel(id) }));
+  }, [getPicklistValues]);
+
   const [rules, setRules] = useState<SocialListeningRule[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [showCreateForm, setShowCreateForm] = useState<boolean>(false);
+  const [showForm, setShowForm] = useState<boolean>(false);
+  const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Form states
   const [ruleName, setRuleName] = useState<string>('');
@@ -50,6 +73,18 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string>('');
 
+  const resetForm = () => {
+    setEditingRuleId(null);
+    setRuleName('');
+    setKeywordsInput('');
+    setExcludedInput('');
+    setSelectedPlatforms(
+      availablePlatforms.slice(0, 4).map((p) => p.id)
+    );
+    setShowForm(false);
+    setErrorMsg('');
+  };
+
   const loadRules = async () => {
     setIsLoading(true);
     setErrorMsg('');
@@ -57,7 +92,7 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
       const data = await socialApi.getRules();
       setRules(data);
     } catch (err: any) {
-      console.warn('[ListeningRulesModal] Failed to load rules:', err);
+      setErrorMsg(err?.message || 'Failed to load listening rules.');
     } finally {
       setIsLoading(false);
     }
@@ -65,8 +100,10 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      loadRules();
-      setShowCreateForm(false);
+      void loadRules();
+      setShowForm(false);
+      setEditingRuleId(null);
+      setConfirmDeleteId(null);
     }
   }, [isOpen]);
 
@@ -80,7 +117,29 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
     );
   };
 
-  const handleCreateRule = async (e: React.FormEvent) => {
+  const handleStartCreate = () => {
+    if (!canCreate) return;
+    setEditingRuleId(null);
+    setRuleName('');
+    setKeywordsInput('');
+    setExcludedInput('');
+    setSelectedPlatforms(availablePlatforms.slice(0, 4).map((p) => p.id));
+    setErrorMsg('');
+    setShowForm(true);
+  };
+
+  const handleStartEdit = (rule: SocialListeningRule) => {
+    if (!canEdit) return;
+    setEditingRuleId(rule.id);
+    setRuleName(rule.name);
+    setKeywordsInput(((rule.keywords as string[]) || []).join(', '));
+    setExcludedInput(((rule.excludedWords as string[]) || []).join(', '));
+    setSelectedPlatforms((rule.platforms as string[]) || []);
+    setErrorMsg('');
+    setShowForm(true);
+  };
+
+  const handleSubmitForm = async (e: React.FormEvent) => {
     e.preventDefault();
     const keywords = keywordsInput
       .split(',')
@@ -108,44 +167,52 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
     setIsSaving(true);
     setErrorMsg('');
     try {
-      await socialApi.createRule({
-        name: ruleName.trim(),
-        keywords,
-        excludedWords,
-        platforms: selectedPlatforms,
-        isActive: true,
-      });
+      if (editingRuleId) {
+        await socialApi.updateRule(editingRuleId, {
+          name: ruleName.trim(),
+          keywords,
+          excludedWords,
+          platforms: selectedPlatforms,
+        });
+      } else {
+        await socialApi.createRule({
+          name: ruleName.trim(),
+          keywords,
+          excludedWords,
+          platforms: selectedPlatforms,
+          isActive: true,
+        });
+      }
 
-      setRuleName('');
-      setKeywordsInput('');
-      setExcludedInput('');
-      setShowCreateForm(false);
+      resetForm();
       await loadRules();
       onRulesChanged?.();
     } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to create rule.');
+      setErrorMsg(err?.message || 'Failed to save listening rule.');
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleToggleActive = async (rule: SocialListeningRule) => {
+    if (!canEdit) return;
     try {
       await socialApi.updateRule(rule.id, { isActive: !rule.isActive });
       await loadRules();
       onRulesChanged?.();
-    } catch (err: any) {
+    } catch {
       setErrorMsg('Failed to update rule status.');
     }
   };
 
-  const handleDeleteRule = async (ruleId: string) => {
-    if (!confirm('Are you sure you want to delete this listening rule?')) return;
+  const handleConfirmDelete = async (ruleId: string) => {
+    if (!canDelete) return;
     try {
       await socialApi.deleteRule(ruleId);
+      setConfirmDeleteId(null);
       await loadRules();
       onRulesChanged?.();
-    } catch (err: any) {
+    } catch {
       setErrorMsg('Failed to delete rule.');
     }
   };
@@ -190,9 +257,9 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
                 <Radio className="w-3.5 h-3.5 text-indigo-400" />
                 Active Listening Rules ({rules.length})
               </h3>
-              {!showCreateForm && (
+              {!showForm && canCreate && (
                 <button
-                  onClick={() => setShowCreateForm(true)}
+                  onClick={handleStartCreate}
                   className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 transition shadow"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -205,7 +272,7 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
               <div className="flex items-center justify-center py-8 text-xs text-slate-400">
                 <Loader2 className="w-4 h-4 animate-spin mr-2" /> Loading rules...
               </div>
-            ) : rules.length === 0 && !showCreateForm ? (
+            ) : rules.length === 0 && !showForm ? (
               <div className="p-8 text-center text-xs text-slate-500 border border-dashed border-slate-800 rounded-2xl bg-slate-950/30">
                 No keyword listening rules established yet. Click "New Rule" to start monitoring mentions.
               </div>
@@ -215,6 +282,7 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
                   const keywords = (rule.keywords as string[]) || [];
                   const excluded = (rule.excludedWords as string[]) || [];
                   const platforms = (rule.platforms as string[]) || [];
+                  const isConfirmingDelete = confirmDeleteId === rule.id;
 
                   return (
                     <div
@@ -226,7 +294,8 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
                           <span className="text-xs font-bold text-white">{rule.name}</span>
                           <button
                             onClick={() => handleToggleActive(rule)}
-                            className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border transition ${
+                            disabled={!canEdit}
+                            className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border transition disabled:opacity-50 ${
                               rule.isActive
                                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
                                 : 'bg-slate-800 text-slate-400 border-slate-700'
@@ -270,20 +339,54 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
 
                         <div className="flex flex-wrap items-center gap-1 text-[10px] text-slate-400">
                           <span>Platforms:</span>
-                          <span className="font-semibold text-slate-300 capitalize">
-                            {platforms.join(', ')}
+                          <span className="font-semibold text-slate-300">
+                            {platforms.map(formatPlatformLabel).join(', ')}
                           </span>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        <button
-                          onClick={() => handleDeleteRule(rule.id)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition"
-                          title="Delete rule"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                        {isConfirmingDelete ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleConfirmDelete(rule.id)}
+                              className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-semibold transition"
+                            >
+                              Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] transition"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <>
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => handleStartEdit(rule)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-indigo-400 hover:bg-slate-800 transition"
+                                title="Edit rule"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(rule.id)}
+                                className="p-1.5 rounded-lg text-slate-500 hover:text-rose-400 hover:bg-slate-800 transition"
+                                title="Delete rule"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </>
+                        )}
                       </div>
                     </div>
                   );
@@ -292,19 +395,27 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
             )}
           </div>
 
-          {/* Create New Rule Drawer / Inline Form */}
-          {showCreateForm && (
+          {/* Create / Edit Rule Inline Form */}
+          {showForm && (
             <form
-              onSubmit={handleCreateRule}
+              onSubmit={handleSubmitForm}
               className="p-5 rounded-2xl bg-slate-950 border border-indigo-500/30 space-y-4 animate-fadeIn shadow-lg shadow-indigo-950/20"
             >
               <div className="flex items-center justify-between pb-2 border-b border-slate-800">
                 <h4 className="text-xs font-bold text-white flex items-center gap-2">
-                  <Plus className="w-4 h-4 text-indigo-400" /> Create Keyword Tracking Rule
+                  {editingRuleId ? (
+                    <>
+                      <Edit3 className="w-4 h-4 text-indigo-400" /> Edit Keyword Tracking Rule
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-4 h-4 text-indigo-400" /> Create Keyword Tracking Rule
+                    </>
+                  )}
                 </h4>
                 <button
                   type="button"
-                  onClick={() => setShowCreateForm(false)}
+                  onClick={resetForm}
                   className="text-xs text-slate-500 hover:text-slate-300"
                 >
                   Cancel
@@ -350,11 +461,11 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
                 />
               </div>
 
-              {/* Target Platforms Checkboxes */}
+              {/* Target Platforms Checkboxes (Settings-driven) */}
               <div className="space-y-2">
                 <label className="text-xs font-semibold text-slate-300">Target Platforms *</label>
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                  {AVAILABLE_PLATFORMS.map((p) => {
+                  {availablePlatforms.map((p) => {
                     const isChecked = selectedPlatforms.includes(p.id);
                     return (
                       <button
@@ -379,7 +490,7 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowCreateForm(false)}
+                  onClick={resetForm}
                   className="px-4 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white"
                 >
                   Cancel
@@ -390,7 +501,7 @@ export const ListeningRulesModal: React.FC<ListeningRulesModalProps> = ({
                   className="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 transition flex items-center gap-2"
                 >
                   {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                  Save Rule
+                  {editingRuleId ? 'Update Rule' : 'Save Rule'}
                 </button>
               </div>
             </form>

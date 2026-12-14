@@ -1,14 +1,15 @@
 import { Prisma } from '@prisma/client';
 import { Worker, Queue, Job } from 'bullmq';
-import { createRedisConnection } from '../config/redis.js';
+import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { prisma } from '../config/db.js';
-import { QUEUE_NAMES } from '../queues/index.js';
+import { QUEUE_NAMES, getPopiaRetentionQueue } from '../queues/index.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { toTenantUuid, withPopiaRlsTx } from '../utils/popiaTenantRls.js';
 import {
   SARS_STATUTORY_RETENTION_DAYS,
   scrubCustomFieldsPii,
 } from '../services/popiaDsrService.js';
+import { insertChainedPopiaAuditLog } from '../services/auditIntegrityService.js';
 
 export interface PopiaRetentionSweepSummary {
   tenantsProcessed: number;
@@ -386,47 +387,8 @@ export async function runPopiaRetentionSweep(
             }
           }
         } else if (policy.moduleName === 'audit_logs') {
-          // Scrub mutable system_audit_trail older than retentionDays (popia_audit_logs remains append-only immutable)
-          const expiredTrail = await tx.auditTrailEntry.findMany({
-            where: {
-              tenantId,
-              timestamp: { lt: cutoffDate },
-              NOT: { performedBy: 'Redacted' },
-            },
-          });
-
-          for (const entry of expiredTrail) {
-            if (isHardDelete) {
-              await tx.auditTrailEntry.delete({ where: { id: entry.id } });
-              summary.recordsDeleted += 1;
-              pendingAuditEntries.push({
-                action: 'DELETE',
-                entityType: 'system_audit_trail',
-                entityId: entry.id,
-                fieldsAccessed: { policyId: policy.id, retentionDays: policy.retentionDays },
-              });
-            } else {
-              await tx.auditTrailEntry.update({
-                where: { id: entry.id },
-                data: {
-                  performedBy: 'Redacted',
-                  previousState: scrubCustomFieldsPii(entry.previousState) as Prisma.InputJsonValue,
-                  newState: scrubCustomFieldsPii(entry.newState) as Prisma.InputJsonValue,
-                },
-              });
-              summary.recordsAnonymized += 1;
-              pendingAuditEntries.push({
-                action: 'ANONYMIZE',
-                entityType: 'system_audit_trail',
-                entityId: entry.id,
-                fieldsAccessed: {
-                  policyId: policy.id,
-                  retentionDays: policy.retentionDays,
-                  scrubbedFields: ['performedBy', 'previousState', 'newState'],
-                },
-              });
-            }
-          }
+          // Both popia_audit_logs and system_audit_trail are engine-level append-only immutable tables.
+          // Retain audit rows intact to preserve cryptographic hash-chain continuity.
         }
       }
     });
@@ -434,17 +396,15 @@ export async function runPopiaRetentionSweep(
     if (pendingAuditEntries.length > 0) {
       await withPopiaRlsTx(tenantId, async (rlsTx) => {
         for (const audit of pendingAuditEntries) {
-          await rlsTx.popiaAuditLog.create({
-            data: {
-              tenantId: tenantUuid,
-              actorUserId: null,
-              actorAgent: 'Worker',
-              action: audit.action,
-              entityType: audit.entityType,
-              entityId: audit.entityId,
-              fieldsAccessed: audit.fieldsAccessed as Prisma.InputJsonValue,
-              ipAddress: null,
-            },
+          await insertChainedPopiaAuditLog(rlsTx, {
+            tenantId: tenantUuid,
+            actorUserId: null,
+            actorAgent: 'Worker',
+            action: audit.action,
+            entityType: audit.entityType,
+            entityId: audit.entityId,
+            fieldsAccessed: audit.fieldsAccessed as Prisma.InputJsonValue,
+            ipAddress: null,
           });
           summary.auditLogsWritten += 1;
         }
@@ -455,19 +415,7 @@ export async function runPopiaRetentionSweep(
   return summary;
 }
 
-let _popiaQueue: Queue | null = null;
-
-export function getPopiaRetentionQueue(): Queue {
-  if (!_popiaQueue) {
-    _popiaQueue = new Queue(QUEUE_NAMES.POPIA_RETENTION, {
-      connection: createRedisConnection(),
-    });
-    _popiaQueue.on('error', (err) => {
-      console.warn('[PopiaRetentionQueue Warning]:', err.message);
-    });
-  }
-  return _popiaQueue;
-}
+export { getPopiaRetentionQueue };
 
 /**
  * Schedule the daily 02:00 SAST POPIA retention sweep repeatable BullMQ cron job.
@@ -499,7 +447,7 @@ export function createPopiaRetentionWorker(concurrency = 1): Worker {
       return runPopiaRetentionSweep(job.data?.tenantId);
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency,
     }
   );

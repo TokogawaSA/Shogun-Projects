@@ -10,6 +10,8 @@ import {
   Shield
 } from 'lucide-react';
 import clsx from 'clsx';
+import { NeedsReplyInboxDrawer } from '../modules/crm/components/email/NeedsReplyInboxDrawer';
+import { OfflineSyncIndicator } from './OfflineSyncIndicator';
 
 export const Header: React.FC<{ title: string; subtitle?: string }> = ({ title, subtitle }) => {
   const location = useLocation();
@@ -116,12 +118,14 @@ export const Header: React.FC<{ title: string; subtitle?: string }> = ({ title, 
       </div>
 
       <div className="flex items-center gap-4">
+        <OfflineSyncIndicator />
         <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-mono">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping inline-block" />
           <span>Antigravity 2.0 Engine: Online</span>
         </div>
 
         <div className="flex items-center gap-2">
+          <NeedsReplyInboxDrawer />
           <button className="p-2 rounded-lg bg-slate-800 text-slate-300 hover:text-slate-100 hover:bg-slate-700 transition">
             <Bell className="w-4 h-4" />
           </button>

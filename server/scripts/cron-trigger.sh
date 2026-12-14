@@ -1,29 +1,16 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ==============================================================================
-# cPanel Cron Job Script for Shogun Projects Background Workers
+# Shogun Projects — cPanel Scheduled Recurring Tasks Trigger (/api/v1/cron)
 # ==============================================================================
-# Schedule via cPanel > Advanced > Cron Jobs (e.g. Daily at midnight: `0 0 * * *`)
-#
-# Direct Cron Command format:
-#   curl -s -X POST https://yourdomain.com/api/cron/recurring-tasks -H "X-Cron-Secret: YOUR_CRON_SECRET" >/dev/null 2>&1
-# ==============================================================================
+set -euo pipefail
 
-DOMAIN="${1:-https://yourdomain.com}"
-SECRET="${2:-shogun_cron_task_secret_998877}"
+DOMAIN="${PUBLIC_API_URL:-https://yourdomain.co.za}"
 
-echo "⏰ [cPanel Cron] Triggering recurring task processor at ${DOMAIN}/api/cron/recurring-tasks..."
-
-curl -s -X POST "${DOMAIN}/api/cron/recurring-tasks" \
-  -H "X-Cron-Secret: ${SECRET}" \
-  -H "Content-Type: application/json" \
-  >/dev/null 2>&1
-
-EXIT_CODE=$?
-
-if [ $EXIT_CODE -eq 0 ]; then
-  echo "✅ [cPanel Cron] Recurring task processor triggered successfully."
-else
-  echo "❌ [cPanel Cron] Failed to trigger recurring tasks. Exit code: ${EXIT_CODE}"
+if [[ -z "${CRON_SECRET:-}" ]]; then
+  echo "ERROR: CRON_SECRET environment variable must be set." >&2
+  exit 1
 fi
 
-exit $EXIT_CODE
+curl -fsS -X POST "${DOMAIN%/}/api/v1/cron/recurring-tasks" \
+  -H "Content-Type: application/json" \
+  -H "X-Cron-Secret: ${CRON_SECRET}"

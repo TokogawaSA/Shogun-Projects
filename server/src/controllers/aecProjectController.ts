@@ -414,20 +414,23 @@ export async function getStudioCapacityHeatmap(req: Request, res: Response): Pro
 export async function getStudioNetMultiplier(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = resolveTenantId(req);
-    const [invoices, subConsultants, budgets] = await Promise.all([
-      prisma.projectInvoice.findMany({ where: { tenantId } }),
-      prisma.subConsultantLedger.findMany({ where: { tenantId } }),
+    const [invoiceAgg, subConsultantAgg, budgets] = await Promise.all([
+      prisma.projectInvoice.aggregate({
+        where: { tenantId },
+        _sum: { totalAmount: true },
+      }),
+      prisma.subConsultantLedger.aggregate({
+        where: { tenantId },
+        _sum: { invoicedAmount: true },
+      }),
       prisma.projectBudget.findMany({
         where: { tenantId },
         include: { project: { select: { id: true, title: true, targetMultiplier: true } } },
       }),
     ]);
 
-    const grossInvoicedFees = invoices.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
-    const subConsultantPassThroughs = subConsultants.reduce(
-      (sum, sc) => sum + Number(sc.invoicedAmount || 0),
-      0
-    );
+    const grossInvoicedFees = Number(invoiceAgg._sum.totalAmount || 0);
+    const subConsultantPassThroughs = Number(subConsultantAgg._sum.invoicedAmount || 0);
     const netRevenue = Math.max(0, grossInvoicedFees - subConsultantPassThroughs);
     const directLaborCost = budgets.reduce((sum, b) => sum + (b.actualLaborCost || 0), 0);
     const currentMultiplier =

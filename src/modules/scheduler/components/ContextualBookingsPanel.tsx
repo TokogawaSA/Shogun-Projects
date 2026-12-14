@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Booking, BookingType, BookingStatus } from '../types';
+import { toSafeExternalUrl } from '../../../utils/urlSecurity';
 import { bookingService } from '../services/bookingService';
 import { BookingDetailModal } from './BookingDetailModal';
 import { CreateBookingModal } from './CreateBookingModal';
@@ -204,11 +205,11 @@ export const ContextualBookingsPanel: React.FC<ContextualBookingsPanelProps> = (
                     <span className="truncate">{b.guestName}</span>
                   </div>
 
-                  {b.locationUrl && (
+                  {toSafeExternalUrl(b.locationUrl) && (
                     <a
-                      href={b.locationUrl}
+                      href={toSafeExternalUrl(b.locationUrl)!}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
                       className="text-indigo-400 hover:text-indigo-300 text-[10px] font-semibold flex items-center gap-1 shrink-0"
                     >

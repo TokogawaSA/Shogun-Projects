@@ -2,7 +2,7 @@
  * Social Media Module Frontend Type Definitions
  */
 
-export type SocialPlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'reddit' | 'youtube' | string;
+export type SocialPlatform = 'twitter' | 'linkedin' | 'facebook' | 'instagram' | 'reddit' | 'youtube' | 'whatsapp' | string;
 export type SocialSentiment = 'positive' | 'neutral' | 'negative';
 export type SocialIntent = 'support_issue' | 'purchase_intent' | 'praise' | 'general';
 export type SocialUrgency = 'low' | 'medium' | 'high' | 'critical';
@@ -78,6 +78,7 @@ export interface SocialInteraction {
     id: string;
     accountName: string;
   } | null;
+  customFields?: Record<string, any>;
 }
 
 export interface SocialFeedResponse {

@@ -14,6 +14,7 @@ import {
   hydrateEntitiesCustomFields,
 } from '../services/customizationService.js';
 import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
+import { insertChainedAuditTrailEntry } from '../services/auditIntegrityService.js';
 
 // ============================================================================
 // 1. PRODUCTS & SERVICES CRUD
@@ -268,17 +269,15 @@ export async function fulfillDeliverable(req: Request, res: Response): Promise<v
           if (newQty <= product.reorderLevel) {
             lowStockAlert = true;
 
-            await tx.auditTrailEntry.create({
-              data: {
-                tenantId,
-                entityType: 'ProductOrService',
-                entityId: product.id,
-                action: 'low_stock_warning',
-                performedBy: userId,
-                description: `Low stock threshold reached for "${product.name}" (${product.sku}). Current Qty: ${newQty}, Reorder Level: ${product.reorderLevel}`,
-                previousState: { inventoryQty: product.inventoryQty },
-                newState: { inventoryQty: newQty },
-              },
+            await insertChainedAuditTrailEntry(tx, {
+              tenantId,
+              entityType: 'ProductOrService',
+              entityId: product.id,
+              action: 'low_stock_warning',
+              performedBy: userId,
+              description: `Low stock threshold reached for "${product.name}" (${product.sku}). Current Qty: ${newQty}, Reorder Level: ${product.reorderLevel}`,
+              previousState: { inventoryQty: product.inventoryQty },
+              newState: { inventoryQty: newQty },
             });
           }
         }
@@ -609,11 +608,14 @@ export async function upsertQuote(req: Request, res: Response): Promise<void> {
 
       if (Array.isArray(data.lineItems)) {
         await tx.lineItem.deleteMany({ where: { quoteId: saved.id } });
-        for (const item of data.lineItems) {
-          await tx.lineItem.create({
-            data: {
+        if (data.lineItems.length > 0) {
+          await tx.lineItem.createMany({
+            data: data.lineItems.map((item: any) => ({
               quoteId: saved.id,
-              productId: item.productId && !String(item.productId).startsWith('custom-') ? item.productId : null,
+              productId:
+                item.productId && !String(item.productId).startsWith('custom-')
+                  ? item.productId
+                  : null,
               productName: item.productName || 'Line Item',
               type: item.type || 'product',
               quantity: Number(item.quantity || 1),
@@ -624,7 +626,7 @@ export async function upsertQuote(req: Request, res: Response): Promise<void> {
               taxRatePercent: Number(item.taxRatePercent || 0),
               totalPrice: Number(item.totalPrice || 0),
               notes: item.notes || null,
-            },
+            })),
           });
         }
       }
@@ -743,16 +745,14 @@ export async function createTaxInvoice(req: Request, res: Response): Promise<voi
       });
 
       if (Object.keys(metaPayload).length > 0) {
-        await tx.auditTrailEntry.create({
-          data: {
-            tenantId,
-            entityType: 'TaxInvoiceMeta',
-            entityId: created.id,
-            action: 'upsert_meta',
-            performedBy: userId,
-            description: `Metadata for TaxInvoice ${created.invoiceNumber}`,
-            newState: metaPayload as Prisma.InputJsonValue,
-          },
+        await insertChainedAuditTrailEntry(tx, {
+          tenantId,
+          entityType: 'TaxInvoiceMeta',
+          entityId: created.id,
+          action: 'upsert_meta',
+          performedBy: userId,
+          description: `Metadata for TaxInvoice ${created.invoiceNumber}`,
+          newState: metaPayload as Prisma.InputJsonValue,
         });
       }
 
@@ -837,16 +837,14 @@ export async function updateTaxInvoice(req: Request, res: Response): Promise<voi
         },
       });
 
-      await tx.auditTrailEntry.create({
-        data: {
-          tenantId,
-          entityType: 'TaxInvoiceMeta',
-          entityId: saved.id,
-          action: 'upsert_meta',
-          performedBy: userId,
-          description: `Updated metadata for TaxInvoice ${saved.invoiceNumber}`,
-          newState: nextMeta as Prisma.InputJsonValue,
-        },
+      await insertChainedAuditTrailEntry(tx, {
+        tenantId,
+        entityType: 'TaxInvoiceMeta',
+        entityId: saved.id,
+        action: 'upsert_meta',
+        performedBy: userId,
+        description: `Updated metadata for TaxInvoice ${saved.invoiceNumber}`,
+        newState: nextMeta as Prisma.InputJsonValue,
       });
 
       return hydrateTaxInvoiceRecord(saved, nextMeta);
@@ -884,8 +882,14 @@ export async function deleteTaxInvoice(req: Request, res: Response): Promise<voi
       const existing = await tx.taxInvoice.findFirst({ where: { id, tenantId } });
       if (!existing) return null;
       await tx.taxInvoice.delete({ where: { id: existing.id } });
-      await tx.auditTrailEntry.deleteMany({
-        where: { tenantId, entityType: 'TaxInvoiceMeta', entityId: existing.id },
+      await insertChainedAuditTrailEntry(tx, {
+        tenantId,
+        entityType: 'TaxInvoiceMeta',
+        entityId: existing.id,
+        action: 'delete_invoice',
+        performedBy: req.user?.userId || 'system',
+        description: `Deleted TaxInvoice ${existing.invoiceNumber}`,
+        previousState: { invoiceNumber: existing.invoiceNumber, status: existing.status },
       });
       return existing;
     });
@@ -969,16 +973,14 @@ export async function recordTaxInvoicePayment(req: Request, res: Response): Prom
         },
       });
 
-      await tx.auditTrailEntry.create({
-        data: {
-          tenantId,
-          entityType: 'TaxInvoiceMeta',
-          entityId: saved.id,
-          action: 'upsert_meta',
-          performedBy: userId,
-          description: `Recorded payment on TaxInvoice ${saved.invoiceNumber}`,
-          newState: nextMeta as Prisma.InputJsonValue,
-        },
+      await insertChainedAuditTrailEntry(tx, {
+        tenantId,
+        entityType: 'TaxInvoiceMeta',
+        entityId: saved.id,
+        action: 'upsert_meta',
+        performedBy: userId,
+        description: `Recorded payment on TaxInvoice ${saved.invoiceNumber}`,
+        newState: nextMeta as Prisma.InputJsonValue,
       });
 
       return hydrateTaxInvoiceRecord(saved, nextMeta);
@@ -1094,16 +1096,14 @@ export async function convertQuoteToTaxInvoice(req: Request, res: Response): Pro
         payments: [],
       };
 
-      await tx.auditTrailEntry.create({
-        data: {
-          tenantId,
-          entityType: 'TaxInvoiceMeta',
-          entityId: created.id,
-          action: 'upsert_meta',
-          performedBy: userId,
-          description: `Converted Quote ${quote.quoteNumber} to TaxInvoice ${created.invoiceNumber}`,
-          newState: metaPayload as Prisma.InputJsonValue,
-        },
+      await insertChainedAuditTrailEntry(tx, {
+        tenantId,
+        entityType: 'TaxInvoiceMeta',
+        entityId: created.id,
+        action: 'upsert_meta',
+        performedBy: userId,
+        description: `Converted Quote ${quote.quoteNumber} to TaxInvoice ${created.invoiceNumber}`,
+        newState: metaPayload as Prisma.InputJsonValue,
       });
 
       const updatedNotes = packQuoteNotesMeta({

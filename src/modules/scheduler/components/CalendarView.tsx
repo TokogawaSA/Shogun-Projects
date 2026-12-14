@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Booking, BookingType } from '../types';
+import { toSafeExternalUrl } from '../../../utils/urlSecurity';
 import {
   ChevronLeft,
   ChevronRight,
@@ -413,11 +414,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2 self-end sm:self-center">
-                      {b.locationUrl && (
+                      {toSafeExternalUrl(b.locationUrl) && (
                         <a
-                          href={b.locationUrl}
+                          href={toSafeExternalUrl(b.locationUrl)!}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
                           className="px-3 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 text-indigo-300 border border-indigo-500/30 text-xs font-medium transition-all"
                         >

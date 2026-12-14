@@ -1,7 +1,8 @@
 import { Worker, Job } from 'bullmq';
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
-import { createRedisConnection, getRedisClient } from '../config/redis.js';
+import { getSharedWorkerBaseRedis, getRedisClient } from '../config/redis.js';
+import { BoundedTtlMap } from '../infra/boundedTtlMap.js';
 import {
   QUEUE_NAMES,
   getEcommerceReconcileQueue,
@@ -33,17 +34,16 @@ export interface RedisEchoStore {
   del?(key: string): Promise<unknown>;
 }
 
-// In-memory echo fallback when Redis is unreachable in local/offline tests
-const localEchoFallback = new Map<string, number>();
+// Bounded in-memory echo fallback ONLY when Redis is unreachable in local/offline tests
+const localEchoFallback = new BoundedTtlMap<string, boolean>({
+  maxSize: 2000,
+  defaultTtlMs: 60_000,
+});
 
 export function buildEcommerceEchoKey(tenantId: string, externalId: string): string {
   return `tenant:${tenantId}:ecom:echo:${externalId}`;
 }
 
-/**
- * Mark an outbound E-Commerce mutation in Redis (`tenant:${tenantId}:ecom:echo:${externalId}`)
- * so the subsequent echoed webhook from Shopify/WooCommerce is safely skipped.
- */
 export async function markOutboundEchoGuard(
   tenantId: string,
   externalId: string,
@@ -51,21 +51,17 @@ export async function markOutboundEchoGuard(
   redisClient?: RedisEchoStore
 ): Promise<string> {
   const key = buildEcommerceEchoKey(tenantId, externalId);
-  localEchoFallback.set(key, Date.now() + ttlSeconds * 1000);
 
   try {
     const client = redisClient || (getRedisClient() as unknown as RedisEchoStore);
     await client.set(key, '1', 'EX', ttlSeconds);
   } catch {
-    // Redis offline: local fallback map still guards echo loops in-process
+    localEchoFallback.set(key, true, ttlSeconds * 1000);
   }
 
   return key;
 }
 
-/**
- * Check whether an inbound webhook event corresponds to a recent outbound sync mutation.
- */
 export async function hasOutboundEchoGuard(
   tenantId: string,
   externalId: string,
@@ -81,18 +77,10 @@ export async function hasOutboundEchoGuard(
       return true;
     }
   } catch {
-    // Fall through to in-memory check when Redis is offline
+    return localEchoFallback.has(key);
   }
 
-  const expiresAt = localEchoFallback.get(key);
-  if (expiresAt !== undefined) {
-    if (expiresAt > Date.now()) {
-      return true;
-    }
-    localEchoFallback.delete(key);
-  }
-
-  return false;
+  return localEchoFallback.has(key);
 }
 
 export function clearLocalEchoFallback(): void {
@@ -1218,7 +1206,7 @@ export function createEcommerceSyncWorker(concurrency = 4): Worker {
       return processEcommerceInboundEvent(job.data);
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency,
     }
   );
@@ -1246,7 +1234,7 @@ export function createEcommerceReconcileWorker(concurrency = 1): Worker {
       return runEcommerceReconciliationSweep(job.data?.storeId);
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency,
     }
   );

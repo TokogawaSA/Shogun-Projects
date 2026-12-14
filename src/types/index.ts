@@ -160,34 +160,9 @@ export interface Task {
   };
 }
 
-// ==========================================
-// CRM Data Models (Backwards Compatible & Modular)
-// ==========================================
-
-export interface Organization {
-  id: string;
-  name: string;
-  domain?: string;
-  industry?: string;
-  createdAt: string;
-}
-
-export type LeadStatus = 'new' | 'contacted' | 'qualified' | 'unqualified';
-
-export interface Lead {
-  id: string;
-  name: string;
-  email: string;
-  company?: string;
-  source?: string;
-  status: LeadStatus;
-  createdAt: string;
-}
-
 export * from './settings';
-export * from './ppm';
 export * from './catalogAndProjects';
-export * from './projectManagement';
-export * from './aec';
+
+
 
 

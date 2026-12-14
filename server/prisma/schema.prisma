@@ -294,10 +294,18 @@ model Task {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([tenantId, createdAt])
+  @@index([tenantId, projectId, status])
+  @@index([tenantId, projectId, createdAt])
+  @@index([tenantId, assigneeId, status])
+  @@index([tenantId, isRecurring])
+  @@index([tenantId, relatedEntityType, relatedEntityId])
   @@index([assigneeId])
+  @@index([creatorId])
   @@index([parentTaskId])
   @@index([milestoneId])
   @@index([phaseId])
+  @@index([lineItemId])
+  @@index([prerequisiteTaskId])
   @@map("tasks")
 }
 
@@ -395,7 +403,13 @@ model Lead {
   createdBy          User      @relation("LeadCreator", fields: [createdById], references: [id])
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, isConverted, updatedAt])
+  @@index([tenantId, leadStatus])
+  @@index([tenantId, email])
+  @@index([tenantId, assignedUserId])
   @@index([assignedUserId])
+  @@index([createdById])
   @@index([email])
   @@map("crm_leads")
 }
@@ -452,7 +466,14 @@ model Account {
   bookings           Booking[]
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, updatedAt])
+  @@index([tenantId, rating])
+  @@index([tenantId, accountType])
+  @@index([tenantId, accountName])
+  @@index([tenantId, email])
   @@index([assignedUserId])
+  @@index([createdById])
   @@index([tenantId, bbbeeExpiryDate])
   @@index([vatRegistrationNumber])
   @@index([cipcRegistrationNumber])
@@ -501,8 +522,14 @@ model Contact {
   bookings           Booking[]
 
   @@index([tenantId])
+  @@index([tenantId, accountId])
+  @@index([tenantId, email])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, updatedAt])
   @@index([accountId])
   @@index([assignedUserId])
+  @@index([createdById])
+  @@index([reportsToContactId])
   @@index([email])
   @@map("crm_contacts")
 }
@@ -543,9 +570,15 @@ model Deal {
   @@index([tenantId])
   @@index([tenantId, stage])
   @@index([tenantId, createdAt])
+  @@index([tenantId, updatedAt])
+  @@index([tenantId, accountId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, closingDate])
   @@index([accountId])
   @@index([contactId])
   @@index([assignedUserId])
+  @@index([createdById])
+  @@index([linkedProjectId])
   @@map("crm_deals")
 }
 
@@ -565,6 +598,7 @@ model EntityActivityLog {
 
   @@index([tenantId])
   @@index([tenantId, moduleName, entityId])
+  @@index([tenantId, entityId, timestamp])
   @@index([tenantId, timestamp])
   @@index([moduleName, entityId])
   @@map("crm_entity_activity_logs")
@@ -674,6 +708,13 @@ model Quote {
   taxInvoices       TaxInvoice[]
 
   @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, accountId])
+  @@index([tenantId, contactId])
+  @@index([tenantId, projectId])
+  @@index([dealId])
+  @@index([priceBookId])
   @@index([quoteNumber])
   @@map("financial_quotes")
 }
@@ -707,6 +748,9 @@ model TaxInvoice {
   @@unique([tenantId, invoiceNumber])
   @@index([tenantId])
   @@index([tenantId, status])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, accountId, createdAt])
+  @@index([tenantId, dueDate])
   @@index([accountId])
   @@index([projectId])
   @@index([quoteId])
@@ -735,7 +779,9 @@ model PaymentTransaction {
   taxInvoice            TaxInvoice @relation(fields: [taxInvoiceId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
+  @@index([tenantId, createdAt])
   @@index([taxInvoiceId])
+  @@index([taxInvoiceId, createdAt])
   @@index([checkoutId])
   @@index([tenantId, status])
   @@map("payment_transactions")
@@ -933,20 +979,24 @@ model RiskItem {
 }
 
 model AuditTrailEntry {
-  id            String   @id @default(cuid())
-  tenantId      String
-  entityType    String
-  entityId      String
-  action        String
-  performedBy   String
-  description   String?  @db.Text
-  previousState Json?
-  newState      Json?
-  timestamp     DateTime @default(now())
+  id              String   @id @default(cuid())
+  tenantId        String
+  entityType      String
+  entityId        String
+  action          String
+  performedBy     String
+  description     String?  @db.Text
+  previousState   Json?
+  newState        Json?
+  rowHash         String   @map("row_hash") @db.VarChar(64)
+  previousRowHash String?  @map("previous_row_hash") @db.VarChar(64)
+  timestamp       DateTime @default(now())
 
-  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
+  @@index([tenantId, timestamp])
+  @@index([tenantId, entityType, entityId, timestamp])
   @@index([entityType, entityId])
   @@map("system_audit_trail")
 }
@@ -1038,6 +1088,7 @@ model WorkflowRule {
   tenant       Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
 
   @@index([tenantId])
+  @@index([tenantId, targetModule, isActive])
   @@map("settings_workflow_rules")
 }
 
@@ -1102,7 +1153,10 @@ model Timesheet {
   timeLogs      TimeLog[]
 
   @@index([tenantId])
+  @@index([tenantId, userId, weekStartDate])
+  @@index([tenantId, status, weekStartDate])
   @@index([userId])
+  @@index([approverId])
   @@map("pm_timesheets")
 }
 
@@ -1170,6 +1224,9 @@ model ProjectWikiPage {
 
   @@index([projectId])
   @@index([tenantId])
+  @@index([tenantId, projectId, slug])
+  @@index([tenantId, projectId, updatedAt])
+  @@index([authorId])
   @@map("pm_project_wiki_pages")
 }
 
@@ -1191,6 +1248,8 @@ model ClientChangeRequest {
 
   @@index([projectId])
   @@index([tenantId])
+  @@index([tenantId, status])
+  @@index([tenantId, projectId, status])
   @@map("pm_client_change_requests")
 }
 
@@ -1388,7 +1447,7 @@ model SocialListeningRule {
   interactions  SocialInteraction[]
 
   @@index([tenantId])
-  @@index([isActive])
+  @@index([tenantId, isActive])
   @@map("social_listening_rules")
 }
 
@@ -1428,13 +1487,12 @@ model SocialInteraction {
   @@index([tenantId])
   @@index([tenantId, publishedAt])
   @@index([tenantId, status])
-  @@index([platform])
-  @@index([sentiment])
-  @@index([intent])
-  @@index([status])
+  @@index([tenantId, platform, publishedAt])
+  @@index([ruleId])
   @@index([escalatedTaskId])
   @@index([linkedContactId])
   @@index([linkedAccountId])
+  @@index([linkedDealId])
   @@map("social_interactions")
 }
 
@@ -1467,6 +1525,7 @@ model BookingType {
   @@unique([tenantId, userId, slug])
   @@index([tenantId])
   @@index([userId])
+  @@index([userId, slug, isActive])
   @@map("booking_types")
 }
 
@@ -1531,7 +1590,10 @@ model Booking {
   @@index([tenantId])
   @@index([tenantId, status])
   @@index([tenantId, startTime])
+  @@index([tenantId, hostUserId, startTime])
+  @@index([tenantId, guestEmail])
   @@index([hostUserId])
+  @@index([bookingTypeId])
   @@index([startTime])
   @@index([projectId])
   @@index([contactId])
@@ -1580,16 +1642,18 @@ model PopiaRetentionPolicy {
 }
 
 model PopiaAuditLog {
-  id             String   @id @default(uuid()) @db.Uuid
-  tenantId       String   @db.Uuid
-  actorUserId    String?
-  actorAgent     String   @default("human") // 'human' | 'Sentinel' | 'Worker' | 'Auditor'
-  action         String   // 'READ_PII' | 'EXPORT_PII' | 'ANONYMIZE' | 'DELETE' | 'CONSENT_CHANGE'
-  entityType     String
-  entityId       String
-  fieldsAccessed Json     @db.JsonB
-  ipAddress      String?
-  createdAt      DateTime @default(now())
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @db.Uuid
+  actorUserId     String?
+  actorAgent      String   @default("human") // 'human' | 'Sentinel' | 'Worker' | 'Auditor'
+  action          String   // 'READ_PII' | 'EXPORT_PII' | 'ANONYMIZE' | 'DELETE' | 'CONSENT_CHANGE'
+  entityType      String
+  entityId        String
+  fieldsAccessed  Json     @db.JsonB
+  ipAddress       String?
+  rowHash         String   @map("row_hash") @db.VarChar(64)
+  previousRowHash String?  @map("previous_row_hash") @db.VarChar(64)
+  createdAt       DateTime @default(now())
 
   @@index([tenantId])
   @@index([tenantId, createdAt])
@@ -1734,6 +1798,175 @@ model ProjectTemplate {
   @@index([tenantId])
   @@index([tenantId, isActive])
   @@map("project_templates")
+}
+
+// ============================================================================
+// 21. MCP AI Metering, Monthly Quotas & BYOK Isolation (Phase 2)
+// ============================================================================
+
+model TenantAiQuota {
+  id                     String   @id @default(uuid()) @db.Uuid
+  tenantId               String   @unique @db.Uuid
+  billingPeriodStart     DateTime
+  billingPeriodEnd       DateTime
+  monthlyCreditsIncluded Int      @default(1500)
+  creditsUsed            Int      @default(0)
+  topUpCreditsBalance    Int      @default(0)
+  byokEnabled            Boolean  @default(false)
+  byokProvider           String?  // 'OPENAI' | 'ANTHROPIC' | null
+  encryptedByokApiKey    String?  @db.Text
+  alert80PercentSent     Boolean  @default(false)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([tenantId])
+  @@map("tenant_ai_quotas")
+}
+
+model McpExecutionLedger {
+  id                 String   @id @default(uuid()) @db.Uuid
+  tenantId           String   @db.Uuid
+  userId             String?
+  agentActor         String   // 'Copilot' | 'Sentinel' | 'Worker' | 'Auditor'
+  toolName           String
+  promptTokens       Int      @default(0)
+  completionTokens   Int      @default(0)
+  creditsCharged     Int      @default(0)
+  usedByok           Boolean  @default(false)
+  redactedFieldCount Int      @default(0)
+  latencyMs          Int      @default(0)
+  createdAt          DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([tenantId, createdAt])
+  @@index([tenantId, agentActor])
+  @@map("mcp_execution_ledger")
+}
+
+// ============================================================================
+// 22. Two-Way CRM Email Exchange (OAuth / IMAP-SMTP + RFC 5322 Threading)
+// ============================================================================
+
+model UserEmailAccount {
+  id                   String         @id @default(uuid()) @db.Uuid
+  tenantId             String         @db.Uuid
+  userId               String
+  provider             String         // 'GOOGLE' | 'MICROSOFT' | 'IMAP_SMTP'
+  emailAddress         String
+  displayName          String?
+  encryptedCredentials String         @db.Text
+  syncCursor           String?
+  defaultVisibility    String         @default("SHARED") // 'SHARED' | 'PRIVATE'
+  isActive             Boolean        @default(true)
+  lastSyncedAt         DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  messages             EmailMessage[]
+
+  @@unique([tenantId, userId, emailAddress])
+  @@index([tenantId])
+  @@index([tenantId, userId])
+  @@index([tenantId, isActive])
+  @@map("user_email_accounts")
+}
+
+model EmailThread {
+  id                String         @id @default(uuid()) @db.Uuid
+  tenantId          String         @db.Uuid
+  accountId         String?
+  dealId            String?
+  subject           String
+  normalizedSubject String
+  needsReply        Boolean        @default(false)
+  lastMessageAt     DateTime       @default(now())
+  isPrivate         Boolean        @default(false)
+  ownerUserId       String
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  messages          EmailMessage[]
+
+  @@index([tenantId])
+  @@index([tenantId, needsReply, lastMessageAt])
+  @@index([tenantId, accountId])
+  @@index([tenantId, dealId])
+  @@index([tenantId, normalizedSubject])
+  @@map("email_threads")
+}
+
+model EmailMessage {
+  id                 String                @id @default(uuid()) @db.Uuid
+  tenantId           String                @db.Uuid
+  threadId           String                @db.Uuid
+  userEmailAccountId String                @db.Uuid
+  providerMessageId  String
+  rfcMessageId       String
+  inReplyTo          String?
+  direction          String                // 'INBOUND' | 'OUTBOUND'
+  fromAddress        String
+  toAddresses        String[]
+  ccAddresses        String[]              @default([])
+  subject            String
+  bodyText           String                @db.Text
+  bodyHtmlSanitized  String?               @db.Text
+  status             String                @default("RECEIVED") // 'QUEUED' | 'SENT' | 'FAILED' | 'RECEIVED'
+  sentOrReceivedAt   DateTime              @default(now())
+  createdAt          DateTime              @default(now())
+
+  thread             EmailThread           @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  userEmailAccount   UserEmailAccount      @relation(fields: [userEmailAccountId], references: [id], onDelete: Cascade)
+  contacts           EmailMessageContact[]
+
+  @@unique([tenantId, userEmailAccountId, providerMessageId])
+  @@index([tenantId])
+  @@index([threadId, sentOrReceivedAt])
+  @@index([tenantId, rfcMessageId])
+  @@map("email_messages")
+}
+
+model EmailMessageContact {
+  id             String       @id @default(uuid()) @db.Uuid
+  tenantId       String       @db.Uuid
+  emailMessageId String       @db.Uuid
+  contactId      String
+  role           String       @default("PARTICIPANT") // 'FROM' | 'TO' | 'CC' | 'PARTICIPANT'
+  createdAt      DateTime     @default(now())
+
+  emailMessage   EmailMessage @relation(fields: [emailMessageId], references: [id], onDelete: Cascade)
+
+  @@unique([emailMessageId, contactId])
+  @@index([tenantId])
+  @@index([tenantId, contactId])
+  @@map("email_message_contacts")
+}
+
+// ==========================================
+// 23. Meta WhatsApp Business Cloud API (POPIA-Gated Interactive Approvals)
+// ==========================================
+
+model WhatsAppMessageLog {
+  id                  String   @id @default(uuid()) @db.Uuid
+  tenantId            String   @db.Uuid
+  accountId           String?
+  contactId           String?
+  recipientPhone      String?  // E.164 format e.g. +27821234567
+  bsuid               String?  // Meta Business-Scoped User ID (when wa_id is omitted)
+  waMessageId         String   @unique
+  direction           String   // 'OUTBOUND' | 'INBOUND'
+  templateName        String?
+  entityType          String   // 'ClientChangeRequest' | 'Quote' | 'TaxInvoice' | 'ProjectMilestone'
+  entityId            String
+  deliveryStatus      String   @default("QUEUED") // 'QUEUED' | 'SENT' | 'DELIVERED' | 'READ' | 'FAILED'
+  interactiveActionId String?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([tenantId])
+  @@index([tenantId, entityType, entityId])
+  @@index([tenantId, recipientPhone])
+  @@index([tenantId, bsuid])
+  @@map("whatsapp_message_logs")
 }
 
 

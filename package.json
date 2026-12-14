@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "test": "node scripts/test-logic.js && node scripts/test-ppm-logic.js && node scripts/test-catalog-project-microservices.js && node scripts/test-crm-conversion.js && node scripts/test-phase2-workers.js && node scripts/test-phase3-api-socket-mcp.js && node scripts/test-phase4-frontend-decoupling.js && node scripts/test-phase5-etl-migration.js && node scripts/test-task-hub.js && node scripts/test-workflow-dag-engine.js && node scripts/test-social-module.js && node scripts/test-scheduler-booking-module.js && npm --prefix server test",
+    "test": "vitest run && npm --prefix server test",
     "typecheck": "tsc --noEmit && npm --prefix server run typecheck",
     "build": "tsc && vite build",
     "build:all": "npm run build && npm --prefix server run build",
@@ -13,10 +13,13 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.102.5",
+    "@tanstack/react-query": "^5.108.4",
+    "@tanstack/react-query-persist-client": "^5.108.4",
     "@xyflow/react": "^12.4.2",
     "axios": "^1.19.0",
     "clsx": "^2.1.1",
+    "dompurify": "^3.2.4",
+    "idb-keyval": "^6.3.0",
     "lucide-react": "^0.400.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -32,6 +35,7 @@
     "postcss": "^8.4.38",
     "tailwindcss": "^3.4.4",
     "typescript": "^5.4.5",
-    "vite": "^5.2.11"
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
   }
 }

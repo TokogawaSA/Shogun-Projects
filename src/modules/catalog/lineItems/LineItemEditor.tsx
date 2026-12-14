@@ -31,6 +31,7 @@ import {
 } from '../../../types';
 import { Account, Contact } from '../../../types/crmEntities';
 import { QuoteToInvoiceModal } from './QuoteToInvoiceModal';
+import { SendViaWhatsAppButton } from '../../../components/SendViaWhatsAppButton';
 import { DocumentPartiesAndDatesSection } from '../components/DocumentPartiesAndDatesSection';
 import { DocumentPreviewCard } from '../components/DocumentPreviewCard';
 import {
@@ -550,6 +551,18 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
 
             {!readOnly && (
               <>
+                {activeQuoteId && (
+                  <SendViaWhatsAppButton
+                    entityType="Quote"
+                    entityId={activeQuoteId}
+                    contactId={clientDetails.contactId || initialQuote?.contactId || undefined}
+                    accountId={clientDetails.accountId || initialQuote?.accountId || undefined}
+                    recipientPhone={clientDetails.phone || undefined}
+                    title={title || quoteNumber}
+                    summaryText={`Quote ${quoteNumber} — Total ${financialSummary.totalInclVat.toFixed(2)}`}
+                  />
+                )}
+
                 <button
                   type="button"
                   onClick={() => setIsConvertInvoiceModalOpen(true)}

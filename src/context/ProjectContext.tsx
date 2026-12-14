@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useMemo, ReactNode } from 'react';
 import { Project } from '../types';
 
 export interface ProjectContextType {
@@ -17,23 +17,22 @@ interface ProjectProviderProps {
 
 export const ProjectProvider: React.FC<ProjectProviderProps> = ({
   children,
-  initialProjectId = null
+  initialProjectId = null,
 }) => {
   const [currentProjectId, setCurrentProjectId] = useState<string | null>(initialProjectId);
   const [projects, setProjects] = useState<Project[]>([]);
 
-  return (
-    <ProjectContext.Provider
-      value={{
-        currentProjectId,
-        setCurrentProjectId,
-        projects,
-        setProjects,
-      }}
-    >
-      {children}
-    </ProjectContext.Provider>
+  const value = useMemo<ProjectContextType>(
+    () => ({
+      currentProjectId,
+      setCurrentProjectId,
+      projects,
+      setProjects,
+    }),
+    [currentProjectId, projects]
   );
+
+  return <ProjectContext.Provider value={value}>{children}</ProjectContext.Provider>;
 };
 
 export const useProject = (): ProjectContextType => {

@@ -1,5 +1,5 @@
 import { Worker, Job } from 'bullmq';
-import { createRedisConnection } from '../config/redis.js';
+import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { QUEUE_NAMES } from '../queues/index.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { broadcastToTenant } from '../socket.js';
@@ -175,9 +175,19 @@ export async function processInboundSocialInteraction(
       });
 
       const lowerContent = content.toLowerCase();
+      const lowerPlatform = (platform || 'twitter').toLowerCase();
       for (const rule of activeRules) {
         const keywords = (rule.keywords as string[]) || [];
         const excluded = (rule.excludedWords as string[]) || [];
+        const platforms = Array.isArray(rule.platforms) ? (rule.platforms as string[]) : [];
+
+        // Respect target platforms configured on the listening rule
+        if (
+          platforms.length > 0 &&
+          !platforms.some((p) => String(p).toLowerCase() === lowerPlatform)
+        ) {
+          continue;
+        }
 
         // Must not contain excluded words
         const hasExcluded = excluded.some((ex) => lowerContent.includes(ex.toLowerCase()));
@@ -285,7 +295,7 @@ export function createSocialAnalysisWorker(): Worker {
       return await processInboundSocialInteraction(job.data);
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency: 5,
     }
   );

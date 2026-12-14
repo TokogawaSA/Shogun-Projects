@@ -1,9 +1,10 @@
 /**
  * Web Forms & Workflow Routing Type Definitions
  * Antigravity 2.0 Operations Suite - Shogun Projects
+ * Phase 1: forms.app-Style Form Schema, Conditional Logic/Calculator Engine & Public Renderer
  */
 
-export type FormFieldType =
+export type LegacyFormFieldType =
   | 'text'
   | 'email'
   | 'phone'
@@ -14,14 +15,52 @@ export type FormFieldType =
   | 'textarea'
   | 'date';
 
+export type FormsAppFieldType =
+  | 'short_text'
+  | 'long_text'
+  | 'email'
+  | 'phone_za'
+  | 'sa_id'
+  | 'cipc_reg'
+  | 'single_choice'
+  | 'multi_choice'
+  | 'image_choice'
+  | 'dropdown'
+  | 'nps_scale'
+  | 'star_rating'
+  | 'matrix'
+  | 'date_slot'
+  | 'file_upload'
+  | 'signature'
+  | 'calculator_display'
+  | 'catalog_items'
+  | 'statement';
+
+export type FormFieldType = FormsAppFieldType | LegacyFormFieldType;
+
+export type FormLayoutMode = 'STEP_BY_STEP' | 'CLASSIC_LIST';
+
+export type WebFormStatus =
+  | 'DRAFT'
+  | 'PUBLISHED'
+  | 'ARCHIVED'
+  | 'draft'
+  | 'published'
+  | 'archived';
+
 export interface FormFieldOption {
   label: string;
   value: string;
+  imageUrl?: string;
+  pricingOrScoreValue?: number;
+  sku?: string;
+  catalogItemId?: string;
 }
 
 export interface WebFormField {
   id: string;
   label: string;
+  description?: string;
   type: FormFieldType;
   placeholder?: string;
   defaultValue?: any;
@@ -29,6 +68,18 @@ export interface WebFormField {
   required: boolean;
   helpText?: string;
   width?: 'half' | 'full';
+  pricingOrScoreValue?: number;
+  crmFieldMapping?: string;
+  matrixRows?: string[];
+  matrixColumns?: string[];
+  maxRating?: number;
+  acceptedFileTypes?: string[];
+  catalogAllowMultiple?: boolean;
+  catalogItemIds?: string[];
+  schedulerBookingTypeId?: string;
+  schedulerHostUserId?: string;
+  schedulerBookingTypeTitle?: string;
+  schedulerDurationMinutes?: number;
   validation?: {
     min?: number;
     max?: number;
@@ -67,6 +118,58 @@ export interface FormConditionalRule {
   setValue?: any;
   combinator: 'AND' | 'OR';
   conditions: FormConditionPredicate[];
+}
+
+export type FormLogicActionType =
+  | 'SHOW_FIELD'
+  | 'HIDE_FIELD'
+  | 'JUMP_TO_STEP'
+  | 'SET_TAG'
+  | 'ROUTE_ENDING';
+
+export interface FormLogicAction {
+  type: FormLogicActionType;
+  targetId: string;
+}
+
+export interface FormLogicRule {
+  id: string;
+  matchType: 'ALL' | 'ANY';
+  conditions: FormConditionPredicate[];
+  actions: FormLogicAction[];
+}
+
+export interface WebFormThemeConfig {
+  primaryColor: string;
+  backgroundColor: string;
+  backgroundImageUrl?: string;
+  fontFamily: string;
+  buttonStyle: 'solid' | 'outline' | 'pill' | 'rounded' | 'square';
+  logoUrl?: string;
+  customCss?: string;
+}
+
+export interface FormCalculatorConfig {
+  enabled: boolean;
+  currency: 'ZAR';
+  includeVat15: boolean;
+  variables: Record<string, string>;
+  formula: string;
+}
+
+export interface FormEndingConfig {
+  id: string;
+  isDefault: boolean;
+  title: string;
+  body: string;
+  redirectUrl?: string;
+  triggerPeachCheckout: boolean;
+}
+
+export interface FormPopiaConsentConfig {
+  required: boolean;
+  purposeText: string;
+  privacyPolicyUrl: string;
 }
 
 export type TargetModuleType =
@@ -124,14 +227,23 @@ export interface WebForm {
   title: string;
   description: string;
   slug: string;
-  status: 'published' | 'draft' | 'archived';
+  status: WebFormStatus;
+  layoutMode?: FormLayoutMode;
+  themeConfig?: WebFormThemeConfig;
   fields: WebFormField[];
+  fieldsSchema?: WebFormField[];
   conditionalRules: FormConditionalRule[];
+  logicRules?: FormLogicRule[];
+  calculatorConfig?: FormCalculatorConfig;
+  endings?: FormEndingConfig[];
+  popiaConsentConfig?: FormPopiaConsentConfig;
   routing: FormRoutingConfig;
   styling?: WebFormStyleConfig;
   submitButtonText: string;
   successMessage: string;
   redirectUrl?: string;
+  viewCount?: number;
+  submissionCount?: number;
   submissionsCount: number;
   createdAt: string;
   updatedAt: string;
@@ -155,6 +267,11 @@ export interface FormSubmissionRecord {
   workflowResult?: any;
   matchedRuleId?: string;
   matchedRuleName?: string;
+  calculatedTotalZar?: number | null;
+  scoreTotal?: number | null;
+  signatureUrl?: string | null;
+  matchedEndingId?: string | null;
+  partialProgressToken?: string | null;
   status: 'success' | 'warning' | 'failed';
   ip?: string;
   createdAt: string;
@@ -165,4 +282,13 @@ export interface FormEvaluationResult {
   required: Record<string, boolean>;
   values: Record<string, any>;
   activeRuleIds: string[];
+  visibleFieldIds?: string[];
+  skippedStepIds?: string[];
+  calculatedSubtotalZar?: number;
+  vatAmountZar?: number;
+  calculatedTotalZar?: number;
+  scoreTotal?: number;
+  appliedTags?: string[];
+  matchedEndingId?: string | null;
+  matchedEnding?: FormEndingConfig | null;
 }

@@ -147,7 +147,10 @@ async function handlePlatformWebhook(
   } catch (err: any) {
     console.error(`[EcommerceWebhook] Error handling ${platform} webhook:`, err.message);
     res.status(500).json({
-      error: err.message || `Failed to ingest ${platform} webhook.`,
+      error:
+        process.env.NODE_ENV === 'production'
+          ? `Failed to ingest ${platform} webhook.`
+          : err.message || `Failed to ingest ${platform} webhook.`,
     });
   }
 }

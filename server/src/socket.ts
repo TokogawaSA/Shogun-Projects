@@ -85,7 +85,7 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
     }
 
     try {
-      const decoded = jwt.verify(token, JWT_SECRET) as AuthUserClaims;
+      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as AuthUserClaims;
       if (!decoded || !decoded.tenantId || !decoded.userId) {
         return next(new Error('Invalid token payload'));
       }
@@ -166,6 +166,15 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
 
 export function getSocketServer(): SocketIOServer | null {
   return io;
+}
+
+export async function closeSocketServer(): Promise<void> {
+  if (!io) return;
+  const current = io;
+  io = null;
+  await new Promise<void>((resolve) => {
+    current.close(() => resolve());
+  });
 }
 
 // ============================================================================

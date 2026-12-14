@@ -22,6 +22,7 @@ import {
   getEntityFieldValue,
   getSegmentMeta,
 } from '../utils/customerSegment';
+import { downloadSafeCrmCsv } from '../utils/crmCsvExporter';
 import {
   Search,
   Plus,
@@ -592,56 +593,37 @@ export const EntityListView: React.FC = () => {
     if (selectedIds.length === 0) return;
     setIsDeleting(true);
     try {
-      await Promise.all(
-        selectedIds.map((recordId) =>
-          apiClient.delete(`/crm/${currentModule}/${recordId}`).catch(() => { })
-        )
+      const results = await Promise.allSettled(
+        selectedIds.map((recordId) => apiClient.delete(`/crm/${currentModule}/${recordId}`))
       );
-
-      setEntities((prev) => prev.filter((e) => !selectedIds.includes(e.id)));
-      setSelectedIds([]);
+      const deletedSet = new Set(
+        selectedIds.filter((_, idx) => results[idx].status === 'fulfilled')
+      );
+      if (deletedSet.size > 0) {
+        setEntities((prev) => prev.filter((e) => !deletedSet.has(e.id)));
+      }
+      setSelectedIds((prev) => prev.filter((id) => !deletedSet.has(id)));
       setDeleteConfirmOpen(false);
     } catch (err) {
       console.error('[MassDelete Error]:', err);
-      // Fallback local remove
-      setEntities((prev) => prev.filter((e) => !selectedIds.includes(e.id)));
-      setSelectedIds([]);
-      setDeleteConfirmOpen(false);
     } finally {
       setIsDeleting(false);
     }
   };
 
-  // CSV Export Utility
+  // CSV Export Utility (Formula-Injection Hardened)
   const handleExportCSV = useCallback(() => {
     if (selectedIds.length === 0) return;
 
     const exportRows = entities.filter((e) => selectedIds.includes(e.id));
     const activeCols = schema.fields.filter((f) => visibleColumns.includes(f.name));
 
-    const headers = activeCols.map((c) => `"${c.label.replace(/"/g, '""')}"`).join(',');
-    const rows = exportRows.map((row) => {
-      return activeCols
-        .map((col) => {
-          let val = getEntityFieldValue(row, col.name);
-          if (typeof val === 'object' && val !== null) {
-            val = JSON.stringify(val);
-          }
-          const sanitized = val !== undefined && val !== null ? String(val) : '';
-          return `"${sanitized.replace(/"/g, '""')}"`;
-        })
-        .join(',');
+    downloadSafeCrmCsv({
+      moduleName: currentModule,
+      rows: exportRows,
+      columns: activeCols,
+      resolveValue: (row, fieldName) => getEntityFieldValue(row as any, fieldName),
     });
-
-    const csvContent = [headers, ...rows].join('\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute('download', `${currentModule}_export_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
   }, [entities, selectedIds, schema.fields, visibleColumns, currentModule]);
 
   // Handle Sort Header Click

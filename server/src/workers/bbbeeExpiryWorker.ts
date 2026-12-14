@@ -1,7 +1,7 @@
 import { Worker, Queue, Job } from 'bullmq';
-import { createRedisConnection } from '../config/redis.js';
+import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { prisma } from '../config/db.js';
-import { QUEUE_NAMES, enqueueEmailJob } from '../queues/index.js';
+import { QUEUE_NAMES, enqueueEmailJob, getBbbeeExpiryQueue } from '../queues/index.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 
 export const BBBEE_ALERT_LEAD_DAYS = 30;
@@ -185,19 +185,7 @@ export async function runBbbeeExpiryAlertSweep(
   return report;
 }
 
-let _bbbeeQueue: Queue | null = null;
-
-export function getBbbeeExpiryQueue(): Queue {
-  if (!_bbbeeQueue) {
-    _bbbeeQueue = new Queue(QUEUE_NAMES.BBBEE_EXPIRY, {
-      connection: createRedisConnection(),
-    });
-    _bbbeeQueue.on('error', (err) => {
-      console.warn('[BbbeeExpiryQueue Warning]:', err.message);
-    });
-  }
-  return _bbbeeQueue;
-}
+export { getBbbeeExpiryQueue };
 
 export async function scheduleDailyBbbeeExpiryCron(): Promise<void> {
   try {
@@ -226,7 +214,7 @@ export function createBbbeeExpiryWorker(concurrency = 1): Worker {
       return runBbbeeExpiryAlertSweep(job.data?.tenantId);
     },
     {
-      connection: createRedisConnection(),
+      connection: getSharedWorkerBaseRedis(),
       concurrency,
     }
   );

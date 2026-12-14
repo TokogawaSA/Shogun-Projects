@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { NavLink, useSearchParams } from 'react-router-dom';
 import {
   Workflow,
@@ -24,9 +24,12 @@ import {
 import { apiClient } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import { SupportedModule, WorkflowExecutionLog, WorkflowRule } from '../../../types/settings';
-import { WorkflowBuilderModal } from './WorkflowBuilderModal';
 import { ensureWorkflowGraphIR } from '../../../types/workflow';
 import { MODULE_LIST, MODULE_REGISTRY, isSupportedModule } from '../../../config/moduleRegistry';
+
+const WorkflowBuilderModal = lazy(() =>
+  import('./WorkflowBuilderModal').then((m) => ({ default: m.WorkflowBuilderModal }))
+);
 
 export const WorkflowListView: React.FC = () => {
   const { user } = useAuth();
@@ -473,23 +476,25 @@ export const WorkflowListView: React.FC = () => {
       )}
 
       {isBuilderOpen && (
-        <WorkflowBuilderModal
-          isOpen={isBuilderOpen}
-          onClose={() => setIsBuilderOpen(false)}
-          existingWorkflow={selectedWorkflow}
-          defaultModule={moduleFilter !== 'all' ? moduleFilter : 'deals'}
-          onSaved={(updated) => {
-            setWorkflows((prev) => {
-              const idx = prev.findIndex((w) => w.id === updated.id);
-              if (idx >= 0) {
-                const copy = [...prev];
-                copy[idx] = updated;
-                return copy;
-              }
-              return [updated, ...prev];
-            });
-          }}
-        />
+        <Suspense fallback={null}>
+          <WorkflowBuilderModal
+            isOpen={isBuilderOpen}
+            onClose={() => setIsBuilderOpen(false)}
+            existingWorkflow={selectedWorkflow}
+            defaultModule={moduleFilter !== 'all' ? moduleFilter : 'deals'}
+            onSaved={(updated) => {
+              setWorkflows((prev) => {
+                const idx = prev.findIndex((w) => w.id === updated.id);
+                if (idx >= 0) {
+                  const copy = [...prev];
+                  copy[idx] = updated;
+                  return copy;
+                }
+                return [updated, ...prev];
+              });
+            }}
+          />
+        </Suspense>
       )}
     </div>
   );

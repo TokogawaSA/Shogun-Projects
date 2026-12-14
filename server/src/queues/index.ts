@@ -1,5 +1,5 @@
 import { Queue, JobsOptions } from 'bullmq';
-import { createRedisConnection } from '../config/redis.js';
+import { getSharedQueueProducerRedis } from '../config/redis.js';
 
 // ============================================================================
 // 1. QUEUE NAMES & DEFINITIONS
@@ -15,6 +15,8 @@ export const QUEUE_NAMES = {
   ACCOUNTING_SYNC: 'shogun-accounting-sync-queue',
   ECOMMERCE_INBOUND: 'shogun-ecommerce-inbound-queue',
   ECOMMERCE_RECONCILE: 'shogun-ecommerce-reconcile-queue',
+  EMAIL_SYNC: 'shogun-email-sync-queue',
+  WHATSAPP: 'shogun-whatsapp-queue',
 } as const;
 
 // Default job options with exponential backoff & retention policies
@@ -41,14 +43,40 @@ let _workflowQueue: Queue | null = null;
 let _emailQueue: Queue | null = null;
 let _scheduledJobsQueue: Queue | null = null;
 let _socialAnalysisQueue: Queue | null = null;
+let _popiaRetentionQueue: Queue | null = null;
+let _bbbeeExpiryQueue: Queue | null = null;
 let _accountingSyncQueue: Queue | null = null;
 let _ecommerceInboundQueue: Queue | null = null;
 let _ecommerceReconcileQueue: Queue | null = null;
+let _emailSyncQueue: Queue | null = null;
+let _whatsappQueue: Queue | null = null;
+
+export function getPopiaRetentionQueue(): Queue {
+  if (!_popiaRetentionQueue) {
+    _popiaRetentionQueue = new Queue(QUEUE_NAMES.POPIA_RETENTION, {
+      connection: getSharedQueueProducerRedis(),
+      defaultJobOptions,
+    });
+    _popiaRetentionQueue.on('error', (err) => console.warn('[PopiaRetentionQueue Warning]:', err.message));
+  }
+  return _popiaRetentionQueue;
+}
+
+export function getBbbeeExpiryQueue(): Queue {
+  if (!_bbbeeExpiryQueue) {
+    _bbbeeExpiryQueue = new Queue(QUEUE_NAMES.BBBEE_EXPIRY, {
+      connection: getSharedQueueProducerRedis(),
+      defaultJobOptions,
+    });
+    _bbbeeExpiryQueue.on('error', (err) => console.warn('[BbbeeExpiryQueue Warning]:', err.message));
+  }
+  return _bbbeeExpiryQueue;
+}
 
 export function getWorkflowQueue(): Queue {
   if (!_workflowQueue) {
     _workflowQueue = new Queue(QUEUE_NAMES.WORKFLOW, {
-      connection: createRedisConnection(),
+      connection: getSharedQueueProducerRedis(),
       defaultJobOptions,
     });
     _workflowQueue.on('error', (err) => console.warn('[WorkflowQueue Warning]:', err.message));
@@ -59,7 +87,7 @@ export function getWorkflowQueue(): Queue {
 export function getEmailQueue(): Queue {
   if (!_emailQueue) {
     _emailQueue = new Queue(QUEUE_NAMES.EMAIL, {
-      connection: createRedisConnection(),
+      connection: getSharedQueueProducerRedis(),
       defaultJobOptions,
     });
     _emailQueue.on('error', (err) => console.warn('[EmailQueue Warning]:', err.message));
@@ -70,7 +98,7 @@ export function getEmailQueue(): Queue {
 export function getScheduledJobsQueue(): Queue {
   if (!_scheduledJobsQueue) {
     _scheduledJobsQueue = new Queue(QUEUE_NAMES.SCHEDULED_JOBS, {
-      connection: createRedisConnection(),
+      connection: getSharedQueueProducerRedis(),
       defaultJobOptions,
     });
     _scheduledJobsQueue.on('error', (err) => console.warn('[ScheduledJobsQueue Warning]:', err.message));
@@ -81,7 +109,7 @@ export function getScheduledJobsQueue(): Queue {
 export function getSocialAnalysisQueue(): Queue {
   if (!_socialAnalysisQueue) {
     _socialAnalysisQueue = new Queue(QUEUE_NAMES.SOCIAL_ANALYSIS, {
-      connection: createRedisConnection(),
+      connection: getSharedQueueProducerRedis(),
       defaultJobOptions,
     });
     _socialAnalysisQueue.on('error', (err) => console.warn('[SocialAnalysisQueue Warning]:', err.message));
@@ -92,7 +120,7 @@ export function getSocialAnalysisQueue(): Queue {
 export function getAccountingSyncQueue(): Queue {
   if (!_accountingSyncQueue) {
     _accountingSyncQueue = new Queue(QUEUE_NAMES.ACCOUNTING_SYNC, {
-      connection: createRedisConnection(),
+      connection: getSharedQueueProducerRedis(),
       defaultJobOptions: {
         ...defaultJobOptions,
         attempts: 5,
@@ -110,7 +138,7 @@ export function getAccountingSyncQueue(): Queue {
 export function getEcommerceInboundQueue(): Queue {
   if (!_ecommerceInboundQueue) {
     _ecommerceInboundQueue = new Queue(QUEUE_NAMES.ECOMMERCE_INBOUND, {
-      connection: createRedisConnection(),
+      connection: getSharedQueueProducerRedis(),
       defaultJobOptions: {
         ...defaultJobOptions,
         attempts: 5,
@@ -130,7 +158,7 @@ export function getEcommerceInboundQueue(): Queue {
 export function getEcommerceReconcileQueue(): Queue {
   if (!_ecommerceReconcileQueue) {
     _ecommerceReconcileQueue = new Queue(QUEUE_NAMES.ECOMMERCE_RECONCILE, {
-      connection: createRedisConnection(),
+      connection: getSharedQueueProducerRedis(),
       defaultJobOptions,
     });
     _ecommerceReconcileQueue.on('error', (err) =>
@@ -341,22 +369,112 @@ export async function enqueueEcommerceInboundJob(
   });
 }
 
+export function getEmailSyncQueue(): Queue {
+  if (!_emailSyncQueue) {
+    _emailSyncQueue = new Queue(QUEUE_NAMES.EMAIL_SYNC, {
+      connection: getSharedQueueProducerRedis(),
+      defaultJobOptions,
+    });
+    _emailSyncQueue.on('error', (err) => console.warn('[EmailSyncQueue Warning]:', err.message));
+  }
+  return _emailSyncQueue;
+}
+
+export async function enqueueEmailSyncJob(payload: {
+  type: 'sync_mailbox' | 'renew_msgraph_subscriptions';
+  tenantId?: string;
+  userEmailAccountId?: string;
+  notificationUrl?: string;
+}) {
+  const queue = getEmailSyncQueue();
+  return await queue.add(payload.type, payload, {
+    attempts: 3,
+    backoff: { type: 'exponential', delay: 2000 },
+  });
+}
+
+export function getWhatsAppQueue(): Queue {
+  if (!_whatsappQueue) {
+    _whatsappQueue = new Queue(QUEUE_NAMES.WHATSAPP, {
+      connection: getSharedQueueProducerRedis(),
+      defaultJobOptions: {
+        ...defaultJobOptions,
+        attempts: 5,
+        backoff: {
+          type: 'exponential',
+          delay: 1500,
+        },
+      },
+    });
+    _whatsappQueue.on('error', (err) => console.warn('[WhatsAppQueue Warning]:', err.message));
+  }
+  return _whatsappQueue;
+}
+
+export const whatsappQueue = new Proxy({} as Queue, {
+  get: (_target, prop) => (getWhatsAppQueue() as any)[prop],
+});
+
+export interface WhatsAppJobPayload {
+  type: 'webhook_inbound' | 'outbound_template';
+  tenantId?: string;
+  rawPayload?: Record<string, any>;
+  receivedAt?: string;
+  outboundRequest?: {
+    tenantId: string;
+    contactId: string;
+    accountId?: string | null;
+    recipientPhone?: string | null;
+    bsuid?: string | null;
+    entityType: 'ClientChangeRequest' | 'Quote' | 'TaxInvoice' | 'ProjectMilestone';
+    entityId: string;
+    templateName?: string;
+    summaryText?: string;
+    portalUrl?: string;
+  };
+}
+
+export async function enqueueWhatsAppJob(
+  payload: WhatsAppJobPayload,
+  customJobId?: string
+) {
+  const queue = getWhatsAppQueue();
+  const jobId =
+    customJobId ||
+    `wa-${payload.type}-${payload.tenantId || 'webhook'}-${Date.now()}-${Math.random()
+      .toString(36)
+      .slice(2, 7)}`;
+  return await queue.add(payload.type, payload, {
+    jobId,
+    attempts: 5,
+    backoff: { type: 'exponential', delay: 1500 },
+  });
+}
+
 export async function closeQueues(): Promise<void> {
   const closers = [];
   if (_workflowQueue) closers.push(_workflowQueue.close());
   if (_emailQueue) closers.push(_emailQueue.close());
   if (_scheduledJobsQueue) closers.push(_scheduledJobsQueue.close());
   if (_socialAnalysisQueue) closers.push(_socialAnalysisQueue.close());
+  if (_popiaRetentionQueue) closers.push(_popiaRetentionQueue.close());
+  if (_bbbeeExpiryQueue) closers.push(_bbbeeExpiryQueue.close());
   if (_accountingSyncQueue) closers.push(_accountingSyncQueue.close());
   if (_ecommerceInboundQueue) closers.push(_ecommerceInboundQueue.close());
   if (_ecommerceReconcileQueue) closers.push(_ecommerceReconcileQueue.close());
-  await Promise.all(closers);
+  if (_emailSyncQueue) closers.push(_emailSyncQueue.close());
+  if (_whatsappQueue) closers.push(_whatsappQueue.close());
+  await Promise.allSettled(closers);
   _workflowQueue = null;
   _emailQueue = null;
   _scheduledJobsQueue = null;
   _socialAnalysisQueue = null;
+  _popiaRetentionQueue = null;
+  _bbbeeExpiryQueue = null;
   _accountingSyncQueue = null;
   _ecommerceInboundQueue = null;
   _ecommerceReconcileQueue = null;
+  _emailSyncQueue = null;
+  _whatsappQueue = null;
 }
 

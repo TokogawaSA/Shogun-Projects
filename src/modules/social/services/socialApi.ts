@@ -32,6 +32,20 @@ export const socialApi = {
     return apiClient.get<SocialInteraction>(`/v1/social/interactions/${id}`);
   },
 
+  // 2b. Update Interaction Triage Status, Metadata, or Custom Fields
+  updateInteraction: async (
+    id: string,
+    payload: {
+      status?: string;
+      urgency?: string;
+      sentiment?: string;
+      intent?: string;
+      customFields?: Record<string, any>;
+    }
+  ): Promise<SocialInteraction> => {
+    return apiClient.put<SocialInteraction>(`/v1/social/interactions/${id}`, payload);
+  },
+
   // 3. Dispatch In-Thread Reply
   replyToInteraction: async (id: string, replyText: string): Promise<{ success: boolean; interaction: SocialInteraction }> => {
     return apiClient.post(`/v1/social/interactions/${id}/reply`, { replyText });

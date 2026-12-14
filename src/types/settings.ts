@@ -133,6 +133,20 @@ export interface ModuleCustomizationOverride {
 
 export type ModuleOverridesMap = Record<string, ModuleCustomizationOverride>;
 
+export interface SocialPlatformConfig {
+  id: string;
+  label: string;
+  enabled: boolean;
+  handle?: string;
+  accountId?: string;
+  webhookUrl?: string;
+  apiKeyMasked?: string;
+  autoReplyEnabled?: boolean;
+  pollingIntervalMinutes?: number;
+  connectionStatus: 'connected' | 'disconnected' | 'needs_attention';
+  lastSyncedAt?: string;
+}
+
 export interface SystemConfig {
   tenantId?: string;
   companyDetails: CompanyDetails;
@@ -145,6 +159,7 @@ export interface SystemConfig {
   systemPicklists?: SystemPicklistsMap;
   standardFieldOverrides?: StandardFieldOverridesMap;
   moduleOverrides?: ModuleOverridesMap;
+  socialPlatforms?: SocialPlatformConfig[];
   updatedAt?: string;
   updatedBy?: string;
 }

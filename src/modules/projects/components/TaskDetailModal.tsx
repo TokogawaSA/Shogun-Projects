@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { toSafeExternalUrl } from '../../../utils/urlSecurity';
 import {
   X,
   Trash2,
@@ -819,15 +820,17 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                         <Paperclip className="w-4 h-4 text-indigo-400 shrink-0" />
                         <div className="min-w-0">
                           <h6 className="text-xs font-medium text-slate-200 truncate">{att.name}</h6>
-                          <a
-                            href={att.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[11px] text-indigo-400 hover:underline flex items-center gap-1"
-                          >
-                            <span className="truncate max-w-sm">{att.url}</span>
-                            <ExternalLink className="w-2.5 h-2.5 shrink-0" />
-                          </a>
+                          {toSafeExternalUrl(att.url) && (
+                            <a
+                              href={toSafeExternalUrl(att.url)!}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-[11px] text-indigo-400 hover:underline flex items-center gap-1"
+                            >
+                              <span className="truncate max-w-sm">{att.url}</span>
+                              <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                            </a>
+                          )}
                         </div>
                       </div>
 

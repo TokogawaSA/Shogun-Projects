@@ -10,6 +10,8 @@ import {
   createEcommerceSyncWorker,
   createEcommerceReconcileWorker,
 } from './ecommerceSyncWorker.js';
+import { createEmailSyncWorker } from './emailSyncWorker.js';
+import { createWhatsAppWorker } from './whatsappWorker.js';
 import { disconnectRedis } from '../config/redis.js';
 
 export interface RunningWorkers {
@@ -22,6 +24,8 @@ export interface RunningWorkers {
   accountingSyncWorker: Worker;
   ecommerceSyncWorker: Worker;
   ecommerceReconcileWorker: Worker;
+  emailSyncWorker: Worker;
+  whatsappWorker: Worker;
 }
 
 let activeWorkers: RunningWorkers | null = null;
@@ -45,6 +49,8 @@ export function startWorkers(): RunningWorkers {
   const accountingSyncWorker = createAccountingSyncWorker();
   const ecommerceSyncWorker = createEcommerceSyncWorker();
   const ecommerceReconcileWorker = createEcommerceReconcileWorker();
+  const emailSyncWorker = createEmailSyncWorker();
+  const whatsappWorker = createWhatsAppWorker();
 
   activeWorkers = {
     workflowWorker,
@@ -56,6 +62,8 @@ export function startWorkers(): RunningWorkers {
     accountingSyncWorker,
     ecommerceSyncWorker,
     ecommerceReconcileWorker,
+    emailSyncWorker,
+    whatsappWorker,
   };
 
   console.log('✅ [BullMQ Workers] All queue workers active and listening for jobs.');
@@ -71,7 +79,7 @@ export async function stopWorkers(): Promise<void> {
   }
 
   console.log('🛑 [BullMQ Workers] Gracefully closing worker instances...');
-  await Promise.all([
+  await Promise.allSettled([
     activeWorkers.workflowWorker.close(),
     activeWorkers.healthCheckWorker.close(),
     activeWorkers.emailWorker.close(),
@@ -81,9 +89,10 @@ export async function stopWorkers(): Promise<void> {
     activeWorkers.accountingSyncWorker.close(),
     activeWorkers.ecommerceSyncWorker.close(),
     activeWorkers.ecommerceReconcileWorker.close(),
+    activeWorkers.emailSyncWorker.close(),
+    activeWorkers.whatsappWorker.close(),
   ]);
 
-  await disconnectRedis();
   activeWorkers = null;
   console.log('✅ [BullMQ Workers] Worker connections terminated cleanly.');
 }

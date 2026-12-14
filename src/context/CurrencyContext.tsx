@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { apiClient } from '../services/api';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo, ReactNode } from 'react';
+import { apiClient, TOKEN_STORAGE_KEY } from '../services/api';
 
 export interface CurrencyOption {
   value: string;
@@ -198,11 +198,13 @@ export const CurrencyProvider: React.FC<CurrencyProviderProps> = ({ children }) 
   const [fiscalYearStart, setFiscalYearStartState] = useState<string>(() => {
     return localStorage.getItem(LOCAL_STORAGE_KEY_FISCAL) || 'January';
   });
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(false);
 
-  const parsed = parseCurrency(currency);
+  const parsed = useMemo(() => parseCurrency(currency), [currency]);
 
   const refreshCurrency = useCallback(async () => {
+    if (!localStorage.getItem(TOKEN_STORAGE_KEY)) return;
+    setLoading(true);
     try {
       const data = await apiClient.get<any>('/settings/system').catch(() => null);
       if (data?.companyDetails) {
@@ -223,9 +225,7 @@ export const CurrencyProvider: React.FC<CurrencyProviderProps> = ({ children }) 
   }, []);
 
   useEffect(() => {
-    refreshCurrency();
-
-    // Listen for cross-tab or in-app updates
+    // Synchronized automatically via SettingsContext on boot without firing a duplicate /settings/system call
     const handleStorageUpdate = (e: StorageEvent) => {
       if (e.key === LOCAL_STORAGE_KEY_CURRENCY && e.newValue) {
         setCurrencyState(e.newValue);
@@ -251,7 +251,7 @@ export const CurrencyProvider: React.FC<CurrencyProviderProps> = ({ children }) 
       window.removeEventListener('storage', handleStorageUpdate);
       window.removeEventListener('shogun-currency-updated', handleCustomUpdate);
     };
-  }, [refreshCurrency]);
+  }, []);
 
   const updateCurrency = useCallback((newCurrency: string, newFiscalYearStart?: string) => {
     setCurrencyState(newCurrency);
@@ -289,17 +289,29 @@ export const CurrencyProvider: React.FC<CurrencyProviderProps> = ({ children }) 
     [parsed]
   );
 
-  const value: CurrencyContextType = {
-    currency,
-    currencyCode: parsed.code,
-    currencySymbol: parsed.symbol,
-    fiscalYearStart,
-    loading,
-    supportedCurrencies: SUPPORTED_CURRENCIES,
-    formatCurrency,
-    updateCurrency,
-    refreshCurrency,
-  };
+  const value = useMemo<CurrencyContextType>(
+    () => ({
+      currency,
+      currencyCode: parsed.code,
+      currencySymbol: parsed.symbol,
+      fiscalYearStart,
+      loading,
+      supportedCurrencies: SUPPORTED_CURRENCIES,
+      formatCurrency,
+      updateCurrency,
+      refreshCurrency,
+    }),
+    [
+      currency,
+      parsed.code,
+      parsed.symbol,
+      fiscalYearStart,
+      loading,
+      formatCurrency,
+      updateCurrency,
+      refreshCurrency,
+    ]
+  );
 
   return <CurrencyContext.Provider value={value}>{children}</CurrencyContext.Provider>;
 };

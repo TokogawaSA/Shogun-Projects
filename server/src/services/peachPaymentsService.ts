@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { parseEnv } from '../config/env.js';
 import { getRedisClient } from '../config/redis.js';
+import { BoundedTtlMap } from '../infra/boundedTtlMap.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { bankersRound } from './saTaxService.js';
 import { broadcastToProject, broadcastToTenant } from '../socket.js';
@@ -74,8 +75,11 @@ export class PeachWebhookSignatureError extends Error {
   }
 }
 
-// Local SA process fallback token cache when Redis daemon is offline
-const localOAuthTokenCache = new Map<string, { token: string; expiresAtMs: number }>();
+// Bounded local SA process fallback token cache ONLY used when Redis is unreachable
+const localOAuthTokenCache = new BoundedTtlMap<string, string>({
+  maxSize: 500,
+  defaultTtlMs: 3500 * 1000,
+});
 let redisCircuitOpenUntil = 0;
 
 function withShortTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -162,7 +166,15 @@ export async function getPeachOAuthToken(options?: {
 }): Promise<string> {
   const creds = options?.credentials ?? (await resolvePeachCredentials());
   const fetchFn = options?.fetchImpl ?? globalThis.fetch;
-  const cacheKey = PEACH_OAUTH_REDIS_KEY;
+  const defaultClientId = (process.env.PEACH_CLIENT_ID || '').trim();
+  const isCustomTenantCreds = Boolean(creds.clientId && creds.clientId !== defaultClientId);
+  const cacheKey = isCustomTenantCreds
+    ? `${PEACH_OAUTH_REDIS_KEY}:${crypto
+        .createHash('sha256')
+        .update(`${creds.env}:${creds.clientId}`, 'utf8')
+        .digest('hex')
+        .slice(0, 16)}`
+    : PEACH_OAUTH_REDIS_KEY;
 
   const isDefaultRedis = options?.redisStore === undefined;
   const redisClient: PeachTokenRedisStore | null =
@@ -188,8 +200,8 @@ export async function getPeachOAuthToken(options?: {
 
   // Fallback local process TTL cache check
   const localHit = localOAuthTokenCache.get(cacheKey);
-  if (localHit && localHit.expiresAtMs > Date.now()) {
-    return localHit.token;
+  if (localHit) {
+    return localHit;
   }
 
   // 2. Request fresh OAuth token from Peach Authentication API
@@ -230,17 +242,13 @@ export async function getPeachOAuthToken(options?: {
       ? rawExpiresIn - 60
       : Math.max(1, Math.floor(rawExpiresIn * 0.8));
 
-  localOAuthTokenCache.set(cacheKey, {
-    token: accessToken,
-    expiresAtMs: Date.now() + safeTtlSeconds * 1000,
-  });
-
   if (redisClient) {
     try {
       await withShortTimeout(
         redisClient.set(cacheKey, accessToken, 'EX', safeTtlSeconds),
         350
       );
+      return accessToken;
     } catch {
       if (isDefaultRedis) {
         redisCircuitOpenUntil = Date.now() + 30_000;
@@ -248,6 +256,7 @@ export async function getPeachOAuthToken(options?: {
     }
   }
 
+  localOAuthTokenCache.set(cacheKey, accessToken, safeTtlSeconds * 1000);
   return accessToken;
 }
 

@@ -1,7 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-// https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -23,14 +22,34 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    sourcemap: false,
     chunkSizeWarningLimit: 800,
     rollupOptions: {
       output: {
-        manualChunks: {
-          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-          'vendor-flow': ['@xyflow/react'],
-          'vendor-query': ['@tanstack/react-query', 'axios', 'socket.io-client'],
-          'vendor-icons': ['lucide-react'],
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined;
+          if (
+            /[\\/]node_modules[\\/](react|react-dom|scheduler|react-router|react-router-dom|@remix-run)[\\/]/.test(
+              id
+            )
+          ) {
+            return 'vendor-react';
+          }
+          if (/[\\/]node_modules[\\/](@xyflow|d3-[^\\/]+)[\\/]/.test(id)) {
+            return 'vendor-flow';
+          }
+          if (
+            /[\\/]node_modules[\\/](socket\.io-client|engine\.io-client|@socket\.io)[\\/]/.test(id)
+          ) {
+            return 'vendor-realtime';
+          }
+          if (/[\\/]node_modules[\\/](@tanstack|idb-keyval|axios)[\\/]/.test(id)) {
+            return 'vendor-data';
+          }
+          if (/[\\/]node_modules[\\/]lucide-react[\\/]/.test(id)) {
+            return 'vendor-icons';
+          }
+          return undefined;
         },
       },
     },

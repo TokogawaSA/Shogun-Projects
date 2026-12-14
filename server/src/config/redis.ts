@@ -25,7 +25,10 @@ export function getRedisSslConfig(rawEnv: NodeJS.ProcessEnv = process.env): Redi
  * Construct Redis connection options from environment variables.
  * Enforces strict TLS (`tls: { rejectUnauthorized: true }`) in production.
  */
-export function getRedisOptions(rawEnv: NodeJS.ProcessEnv = process.env): RedisOptions {
+export function getRedisOptions(
+  rawEnv: NodeJS.ProcessEnv = process.env,
+  overrides?: Partial<RedisOptions>
+): RedisOptions {
   const cfg = parseEnv(rawEnv);
   const sslConfig = getRedisSslConfig(rawEnv);
 
@@ -36,68 +39,116 @@ export function getRedisOptions(rawEnv: NodeJS.ProcessEnv = process.env): RedisO
     return Math.min(times * 200, 1000);
   };
 
-  if (cfg.REDIS_URL) {
-    return {
-      tls: sslConfig,
-      maxRetriesPerRequest: null, // Required by BullMQ
-      enableReadyCheck: false,
-      lazyConnect: true,
-      retryStrategy,
-    };
-  }
+  const base: RedisOptions = cfg.REDIS_URL
+    ? {
+        tls: sslConfig,
+        maxRetriesPerRequest: null, // Required by BullMQ blocking workers
+        enableReadyCheck: false,
+        lazyConnect: true,
+        retryStrategy,
+      }
+    : {
+        host: cfg.REDIS_HOST,
+        port: cfg.REDIS_PORT,
+        password: cfg.REDIS_PASSWORD || undefined,
+        tls: sslConfig,
+        maxRetriesPerRequest: null,
+        enableReadyCheck: false,
+        lazyConnect: true,
+        retryStrategy,
+      };
 
-  return {
-    host: cfg.REDIS_HOST,
-    port: cfg.REDIS_PORT,
-    password: cfg.REDIS_PASSWORD || undefined,
-    tls: sslConfig,
-    maxRetriesPerRequest: null, // Required by BullMQ
-    enableReadyCheck: false,
-    lazyConnect: true,
-    retryStrategy,
-  };
+  return overrides ? { ...base, ...overrides } : base;
 }
 
 export const redisConnectionOptions: RedisOptions = getRedisOptions(process.env);
 
-/**
- * Factory function to create dedicated Redis client instances
- */
-export function createRedisConnection(rawEnv: NodeJS.ProcessEnv = process.env): Redis {
-  const options = getRedisOptions(rawEnv);
+const trackedClients = new Set<Redis>();
+
+function instantiateRedis(
+  rawEnv: NodeJS.ProcessEnv = process.env,
+  overrides?: Partial<RedisOptions>
+): Redis {
+  const options = getRedisOptions(rawEnv, overrides);
   const url = rawEnv.REDIS_URL;
   const client = url ? new Redis(url, options) : new Redis(options);
 
-  // Attach default error listener to prevent unhandled EventEmitter crash
   client.on('error', () => {
-    // Suppress unhandled crash when Redis server is offline
+    // Suppress unhandled EventEmitter crash when Redis server is offline
   });
 
+  trackedClients.add(client);
   return client;
 }
 
-// Default singleton Redis client
-let defaultClient: Redis | null = null;
-
-export function getRedisClient(): Redis {
-  if (!defaultClient) {
-    defaultClient = createRedisConnection(process.env);
-    defaultClient.on('error', () => {
-      // Suppress unhandled Redis error spam when offline
-    });
-  }
-  return defaultClient;
+/**
+ * Factory function for dedicated Redis connections (e.g. Pub/Sub pairs).
+ * Tracked automatically so `disconnectRedis()` releases all sockets on shutdown.
+ */
+export function createRedisConnection(
+  rawEnv: NodeJS.ProcessEnv = process.env,
+  overrides?: Partial<RedisOptions>
+): Redis {
+  return instantiateRedis(rawEnv, overrides);
 }
 
-export async function disconnectRedis(): Promise<void> {
-  if (defaultClient) {
-    try {
-      await defaultClient.quit();
-    } catch {
-      defaultClient.disconnect();
-    }
-    defaultClient = null;
+// 1. Fast-fail singleton KV client for Express middleware, rate-limiting & PII vault
+let defaultKvClient: Redis | null = null;
+
+export function getRedisClient(): Redis {
+  if (!defaultKvClient) {
+    defaultKvClient = instantiateRedis(process.env, {
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      connectTimeout: 1500,
+    });
   }
+  return defaultKvClient;
+}
+
+// 2. Shared non-blocking BullMQ Queue producer connection (replaces 11 redundant Queue connections)
+let sharedQueueProducerClient: Redis | null = null;
+
+export function getSharedQueueProducerRedis(): Redis {
+  if (!sharedQueueProducerClient) {
+    sharedQueueProducerClient = instantiateRedis(process.env, {
+      maxRetriesPerRequest: null,
+    });
+  }
+  return sharedQueueProducerClient;
+}
+
+// 3. Shared BullMQ Worker base connection (BullMQ calls .duplicate() internally only for blocking commands)
+let sharedWorkerBaseClient: Redis | null = null;
+
+export function getSharedWorkerBaseRedis(): Redis {
+  if (!sharedWorkerBaseClient) {
+    sharedWorkerBaseClient = instantiateRedis(process.env, {
+      maxRetriesPerRequest: null,
+    });
+  }
+  return sharedWorkerBaseClient;
+}
+
+/**
+ * Gracefully quit and release ALL tracked Redis connections (KV, Queue producer, Worker base, Pub/Sub).
+ */
+export async function disconnectRedis(): Promise<void> {
+  const clients = Array.from(trackedClients);
+  trackedClients.clear();
+  defaultKvClient = null;
+  sharedQueueProducerClient = null;
+  sharedWorkerBaseClient = null;
+
+  await Promise.allSettled(
+    clients.map(async (client) => {
+      try {
+        await client.quit();
+      } catch {
+        client.disconnect();
+      }
+    })
+  );
 }
 
 export default getRedisClient;
