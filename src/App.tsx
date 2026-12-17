@@ -270,7 +270,7 @@ const StaffWorkspaceShell: React.FC = () => {
 
 const RootRouter: React.FC = () => {
   const location = useLocation();
-  const { loading: authLoading } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const isClientPortalRoute =
     location.pathname === '/portal' || location.pathname.startsWith('/portal/');
@@ -332,6 +332,10 @@ const RootRouter: React.FC = () => {
         </p>
       </div>
     );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
 
   return (

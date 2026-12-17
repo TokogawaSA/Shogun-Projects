@@ -4,6 +4,7 @@ import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { QUEUE_NAMES, EmailJobPayload } from '../queues/index.js';
 import { prisma } from '../config/db.js';
 import { withTenantTx } from '../utils/tenantTx.js';
+import { decryptVaultString, VAULT_VERSION_PREFIX } from '../infra/aes256GcmVault.js';
 
 /**
  * Replace double-brace template tokens (e.g. {{accountName}}, {{dealTitle}})
@@ -68,13 +69,17 @@ export async function sendEmailMessage(payload: EmailJobPayload): Promise<{
     const smtp = (emailConfig?.smtpSettings as Record<string, any>) || {};
 
     if (smtp.host && smtp.username) {
+      const rawPass = typeof smtp.password === 'string' ? smtp.password : '';
+      const resolvedPass = rawPass.startsWith(`${VAULT_VERSION_PREFIX}:`)
+        ? decryptVaultString('email_config', rawPass)
+        : rawPass;
       transporter = nodemailer.createTransport({
         host: smtp.host,
         port: smtp.port || 587,
         secure: smtp.secure || smtp.port === 465,
         auth: {
           user: smtp.username,
-          pass: smtp.password || '',
+          pass: resolvedPass,
         },
       });
     } else {

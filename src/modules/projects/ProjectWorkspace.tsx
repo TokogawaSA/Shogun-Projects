@@ -18,6 +18,8 @@ import {
   Clock,
   Receipt,
   LayoutTemplate,
+  Trash2,
+  X,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useProject } from '../../context/ProjectContext';
@@ -55,7 +57,7 @@ export const ProjectWorkspace: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') as WorkspaceTab | null;
 
-  const { projects, currentProjectId, setCurrentProjectId } = useProject();
+  const { projects, setProjects, currentProjectId, setCurrentProjectId } = useProject();
   const { getPicklistValues } = useSettings();
 
   // Active Project ID Resolution
@@ -93,6 +95,9 @@ export const ProjectWorkspace: React.FC = () => {
   const [isColumnConfigOpen, setIsColumnConfigOpen] = useState(false);
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
   const [projectSearch, setProjectSearch] = useState('');
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [deletingProject, setDeletingProject] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   // Sync tab with URL
   const handleTabChange = (tab: WorkspaceTab) => {
@@ -363,6 +368,18 @@ export const ProjectWorkspace: React.FC = () => {
           {/* Right: Quick Action Buttons */}
           <div className="flex items-center gap-2 self-start md:self-auto">
             <button
+              onClick={() => {
+                setDeleteError(null);
+                setIsDeleteModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 hover:border-rose-500/50 text-xs font-medium text-rose-300 hover:text-rose-200 transition-all shadow-sm"
+              title="Delete this project"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Delete</span>
+            </button>
+
+            <button
               onClick={() => setIsColumnConfigOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/60 hover:border-slate-600 text-xs font-medium text-slate-300 hover:text-white transition-all shadow-sm"
               title="Customize workflow columns"
@@ -627,6 +644,10 @@ export const ProjectWorkspace: React.FC = () => {
               currentMilestones={milestones}
               currentColumns={columns}
               onProjectCreated={(newId) => handleSwitchProject(newId)}
+              onTemplateApplied={async () => {
+                await loadData();
+                handleTabChange('board');
+              }}
             />
           )}
         </div>
@@ -663,6 +684,100 @@ export const ProjectWorkspace: React.FC = () => {
         columns={columns}
         onSaveColumns={handleSaveColumns}
       />
+
+      {/* Delete Project Confirmation Modal */}
+      {isDeleteModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm"
+          onClick={() => !deletingProject && setIsDeleteModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                  <Trash2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Delete Project</h3>
+                  <p className="text-[11px] text-slate-400 truncate max-w-[260px]">
+                    {activeTitle}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deletingProject}
+                onClick={() => setIsDeleteModalOpen(false)}
+                className="p-1 text-slate-400 hover:text-white rounded-lg disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {deleteError && (
+                <div className="p-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300">
+                  {deleteError}
+                </div>
+              )}
+
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Are you sure you want to permanently delete{' '}
+                <span className="font-semibold text-white">{activeTitle}</span>? All tasks,
+                milestones, and project data associated with this workspace will be removed.
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
+                <button
+                  type="button"
+                  disabled={deletingProject}
+                  onClick={() => setIsDeleteModalOpen(false)}
+                  className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deletingProject}
+                  onClick={async () => {
+                    if (!activeProjectId) return;
+                    setDeletingProject(true);
+                    setDeleteError(null);
+                    try {
+                      await projectService.deleteProject(activeProjectId);
+                      const remaining = projects.filter((p) => p.id !== activeProjectId);
+                      setProjects(remaining);
+                      setCurrentProjectId(remaining[0]?.id || null);
+                      setIsDeleteModalOpen(false);
+                      navigate('/projects');
+                    } catch (err: any) {
+                      setDeleteError(err?.message || 'Failed to delete project.');
+                    } finally {
+                      setDeletingProject(false);
+                    }
+                  }}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-rose-600/25"
+                >
+                  {deletingProject ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Deleting...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete Project</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

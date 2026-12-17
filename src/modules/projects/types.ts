@@ -14,6 +14,7 @@ export interface Subtask {
   taskId?: string;
   title: string;
   completed: boolean;
+  priority?: TaskPriority;
 }
 
 export interface TaskComment {
@@ -134,7 +135,7 @@ export interface ProjectTemplateTask {
   estimatedHours?: number;
   dueOffsetDays?: number;
   milestoneRefId?: string;
-  subtasks?: Array<{ title: string }>;
+  subtasks?: Array<{ title: string; priority?: TaskPriority }>;
   tags?: string[];
 }
 

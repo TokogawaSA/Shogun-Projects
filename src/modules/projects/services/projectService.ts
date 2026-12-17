@@ -63,6 +63,10 @@ export const projectService = {
     }
   },
 
+  async deleteProject(projectId: string): Promise<void> {
+    await apiClient.delete(`/projects/${projectId}`);
+  },
+
   // --- Tasks ---
   async getTasks(projectId: string): Promise<Task[]> {
     try {
@@ -522,6 +526,22 @@ export const projectService = {
     return apiClient.post<InstantiateProjectTemplateResult>(
       `/projects/templates/${templateId}/instantiate`,
       payload
+    );
+  },
+
+  async applyProjectTemplate(
+    templateId: string,
+    projectId: string,
+    payload: {
+      startDate?: string;
+    } = {}
+  ): Promise<InstantiateProjectTemplateResult> {
+    return apiClient.post<InstantiateProjectTemplateResult>(
+      `/projects/templates/${templateId}/apply`,
+      {
+        projectId,
+        ...payload,
+      }
     );
   },
 };

@@ -25,6 +25,7 @@ import {
   Task,
   Milestone,
   TaskStatusColumn,
+  InstantiateProjectTemplateResult,
 } from '../types';
 import { projectService } from '../services/projectService';
 import { ProjectTemplateEditorModal } from './ProjectTemplateEditorModal';
@@ -37,6 +38,8 @@ interface ProjectTemplatesSectionProps {
   currentColumns?: TaskStatusColumn[];
   /** Callback invoked when a new project is instantiated from a template */
   onProjectCreated?: (projectId: string) => void;
+  /** Callback invoked when a template is applied onto the current project */
+  onTemplateApplied?: (result: InstantiateProjectTemplateResult) => void | Promise<void>;
 }
 
 export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = ({
@@ -45,6 +48,7 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
   currentMilestones = [],
   currentColumns,
   onProjectCreated,
+  onTemplateApplied,
 }) => {
   const navigate = useNavigate();
   const [templates, setTemplates] = useState<ProjectTemplate[]>([]);
@@ -124,7 +128,10 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
       estimatedHours: t.estimatedHours || 0,
       dueOffsetDays: (idx + 1) * 2,
       milestoneRefId: t.milestoneId || undefined,
-      subtasks: (t.subtasks || []).map((st) => ({ title: st.title })),
+      subtasks: (t.subtasks || []).map((st) => ({
+        title: st.title,
+        priority: st.priority || t.priority || 'medium',
+      })),
       tags: t.tags || [],
     }));
 
@@ -184,7 +191,46 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
 
   const handleLaunchProject = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!launchingTemplate || !launchTitle.trim()) return;
+    if (!launchingTemplate) return;
+
+    if (currentProject) {
+      setLaunching(true);
+      setLaunchError(null);
+      try {
+        const result = await projectService.applyProjectTemplate(
+          launchingTemplate.id,
+          currentProject.id
+        );
+
+        if (Array.isArray(launchingTemplate.columns) && launchingTemplate.columns.length > 0) {
+          const existingCols =
+            currentColumns && currentColumns.length > 0
+              ? currentColumns
+              : projectService.getProjectColumns(currentProject.id);
+          const existingIds = new Set(existingCols.map((c) => c.id));
+          const missingCols = launchingTemplate.columns.filter((c) => !existingIds.has(c.id));
+          if (missingCols.length > 0) {
+            const mergedCols = [...existingCols, ...missingCols].map((col, idx) => ({
+              ...col,
+              order: idx,
+            }));
+            projectService.saveProjectColumns(currentProject.id, mergedCols);
+          }
+        }
+
+        setLaunchingTemplate(null);
+        if (onTemplateApplied) {
+          await onTemplateApplied(result);
+        }
+      } catch (err: any) {
+        setLaunchError(err?.message || 'Failed to apply template to project.');
+      } finally {
+        setLaunching(false);
+      }
+      return;
+    }
+
+    if (!launchTitle.trim()) return;
     setLaunching(true);
     setLaunchError(null);
     try {
@@ -341,6 +387,10 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
               (acc, t) => acc + (Number(t.estimatedHours) || 0),
               0
             );
+            const totalSubtasks = (tmpl.tasks || []).reduce(
+              (acc, t) => acc + (t.subtasks?.length || 0),
+              0
+            );
             return (
               <div
                 key={tmpl.id}
@@ -412,7 +462,7 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
                     </div>
                   )}
 
-                  <div className="grid grid-cols-3 gap-2 pt-2 border-t border-slate-800/70 text-[11px]">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-800/70 text-[11px]">
                     <div className="flex items-center gap-1.5 text-slate-300">
                       <Layers className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
                       <span>{tmpl.milestones?.length || 0} gates</span>
@@ -420,6 +470,10 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
                     <div className="flex items-center gap-1.5 text-slate-300">
                       <CheckSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                       <span>{tmpl.tasks?.length || 0} tasks</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 text-slate-300">
+                      <CheckSquare className="w-3.5 h-3.5 text-violet-400 shrink-0" />
+                      <span>{totalSubtasks} subtasks</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-slate-300">
                       <Clock className="w-3.5 h-3.5 text-sky-400 shrink-0" />
@@ -439,7 +493,7 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold shadow-sm shadow-violet-600/25 transition-all"
                   >
                     <Play className="w-3 h-3" />
-                    <span>Use Template</span>
+                    <span>{currentProject ? 'Apply Template' : 'Use Template'}</span>
                   </button>
                 </div>
               </div>
@@ -477,7 +531,9 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
                   <Play className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">Launch Project from Template</h3>
+                  <h3 className="text-sm font-bold text-white">
+                    {currentProject ? 'Apply Template to Project' : 'Launch Project from Template'}
+                  </h3>
                   <p className="text-[11px] text-slate-400 truncate max-w-[260px]">
                     {launchingTemplate.name}
                   </p>
@@ -499,37 +555,63 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
                 </div>
               )}
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300">
-                  New Project Name <span className="text-rose-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={launchTitle}
-                  onChange={(e) => setLaunchTitle(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-violet-500"
-                />
-              </div>
+              {currentProject ? (
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-1">
+                    <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                      Target Project
+                    </div>
+                    <div className="text-xs font-semibold text-white">
+                      {currentProject.title}
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Existing project details, milestones, tasks, and columns will be preserved.
+                    </p>
+                  </div>
 
-              <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300">Project Description</label>
-                <textarea
-                  rows={2}
-                  value={launchDescription}
-                  onChange={(e) => setLaunchDescription(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-violet-500 resize-none"
-                />
-              </div>
+                  <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
+                    <span>Will append to this project:</span>
+                    <span className="font-mono text-violet-300 font-semibold">
+                      {launchingTemplate.milestones?.length || 0} milestones &bull;{' '}
+                      {launchingTemplate.tasks?.length || 0} tasks
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-300">
+                      New Project Name <span className="text-rose-400">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={launchTitle}
+                      onChange={(e) => setLaunchTitle(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
 
-              <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
-                <span>Will auto-create:</span>
-                <span className="font-mono text-violet-300 font-semibold">
-                  {launchingTemplate.milestones?.length || 0} milestones &bull;{' '}
-                  {launchingTemplate.tasks?.length || 0} tasks
-                </span>
-              </div>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-slate-300">Project Description</label>
+                    <textarea
+                      rows={2}
+                      value={launchDescription}
+                      onChange={(e) => setLaunchDescription(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-violet-500 resize-none"
+                    />
+                  </div>
+
+                  <div className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-300 flex items-center justify-between">
+                    <span>Will auto-create:</span>
+                    <span className="font-mono text-violet-300 font-semibold">
+                      {launchingTemplate.milestones?.length || 0} milestones &bull;{' '}
+                      {launchingTemplate.tasks?.length || 0} tasks
+                    </span>
+                  </div>
+                </>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-800">
                 <button
@@ -541,17 +623,17 @@ export const ProjectTemplatesSection: React.FC<ProjectTemplatesSectionProps> = (
                 </button>
                 <button
                   type="submit"
-                  disabled={launching || !launchTitle.trim()}
+                  disabled={launching || (!currentProject && !launchTitle.trim())}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white text-xs font-bold shadow-md shadow-violet-600/25"
                 >
                   {launching ? (
                     <>
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      <span>Creating...</span>
+                      <span>{currentProject ? 'Applying...' : 'Creating...'}</span>
                     </>
                   ) : (
                     <>
-                      <span>Create Project</span>
+                      <span>{currentProject ? 'Apply Template' : 'Create Project'}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </>
                   )}

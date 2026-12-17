@@ -6,6 +6,7 @@ import {
   updateProjectTemplate as updateTemplateRecord,
   deleteProjectTemplate as deleteTemplateRecord,
   instantiateProjectTemplate as instantiateTemplateRecord,
+  applyProjectTemplateToProject as applyTemplateToProjectRecord,
 } from '../services/projectTemplateService.js';
 import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 
@@ -131,6 +132,36 @@ export async function instantiateProjectTemplate(req: Request, res: Response): P
     }
     res.status(500).json({
       error: 'Failed to instantiate project template.',
+      ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
+    });
+  }
+}
+
+export async function applyProjectTemplate(req: Request, res: Response): Promise<void> {
+  try {
+    const tenantId = req.user!.tenantId;
+    const userId = req.user!.userId;
+    const { id } = req.params;
+    const body = req.body || {};
+
+    if (!body.projectId || typeof body.projectId !== 'string') {
+      res.status(400).json({ error: 'projectId is required to apply a template.' });
+      return;
+    }
+
+    const result = await applyTemplateToProjectRecord(tenantId, id, body.projectId, {
+      userId,
+      startDate: body.startDate ? new Date(body.startDate) : new Date(),
+    });
+
+    res.status(200).json(result);
+  } catch (err: any) {
+    if (String(err?.message || '').includes('not found')) {
+      res.status(404).json({ error: err.message });
+      return;
+    }
+    res.status(500).json({
+      error: 'Failed to apply project template.',
       ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
     });
   }

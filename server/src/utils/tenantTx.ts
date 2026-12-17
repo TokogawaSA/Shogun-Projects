@@ -77,8 +77,13 @@ export async function withTenantTx<T>(
       // 2. Bind both canonical tenant ID and UUIDv5 into PostgreSQL session in a single round-trip
       try {
         await tx.$executeRaw`SELECT set_config('app.current_tenant_id', ${canonicalTenantId}, true), set_config('app.current_tenant_uuid', ${tenantUuid}, true)`;
-      } catch {
-        // Non-PostgreSQL or mock transaction environment fallback
+      } catch (err: any) {
+        if (process.env.NODE_ENV === 'production') {
+          throw new Error(
+            `[FATAL RLS EXCEPTION] Failed to bind tenant RLS session context for tenant "${canonicalTenantId}": ${err?.message || err}`
+          );
+        }
+        // Non-PostgreSQL or mock transaction environment fallback in dev/test
       }
 
       // 3. Enforce non-superuser RLS role so FORCE ROW LEVEL SECURITY applies even when pool connects as superuser

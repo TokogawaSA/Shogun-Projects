@@ -61,12 +61,14 @@ export const PicklistManagerView: React.FC = () => {
     const effectiveStd = getStandardFields(selectedModule);
     const sysTargets: PicklistTarget[] = Object.keys(modMeta.defaultPicklists).map((fieldKey) => {
       const stdField = effectiveStd.find((f) => f.key === fieldKey);
+      const sysPicklist = modMeta.systemPicklists.find((p) => p.field === fieldKey);
+      const displayLabel = stdField?.label || sysPicklist?.label || fieldKey;
       return {
         id: `${selectedModule}:${fieldKey}`,
         module: selectedModule,
         fieldKey,
-        label: stdField ? `${stdField.label} (${fieldKey})` : fieldKey,
-        rawLabel: stdField ? stdField.label : fieldKey,
+        label: `${displayLabel} (${fieldKey})`,
+        rawLabel: displayLabel,
         isCustomField: false,
       };
     });

@@ -4,12 +4,18 @@ const CIPHER_ALGO = 'aes-256-gcm';
 const IV_BYTES = 12;
 export const VAULT_VERSION_PREFIX = 'aes256gcm:v1';
 
-export type EncryptionDomain = 'accounting' | 'ecommerce' | 'email_exchange' | 'mcp_byok';
+export type EncryptionDomain =
+  | 'accounting'
+  | 'ecommerce'
+  | 'email_exchange'
+  | 'email_config'
+  | 'mcp_byok';
 
 const DOMAIN_ENV_KEYS: Record<EncryptionDomain, string[]> = {
   accounting: ['ACCOUNTING_ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY'],
   ecommerce: ['ECOMMERCE_ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY'],
   email_exchange: ['EMAIL_EXCHANGE_ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY'],
+  email_config: ['EMAIL_CONFIG_ENCRYPTION_KEY', 'EMAIL_EXCHANGE_ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY'],
   mcp_byok: ['MCP_BYOK_ENCRYPTION_KEY', 'MASTER_ENCRYPTION_KEY'],
 };
 

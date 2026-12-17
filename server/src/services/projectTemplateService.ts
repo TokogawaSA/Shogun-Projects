@@ -19,7 +19,7 @@ export interface ProjectTemplateTaskInput {
   estimatedHours?: number;
   dueOffsetDays?: number;
   milestoneRefId?: string;
-  subtasks?: Array<{ title: string }>;
+  subtasks?: Array<{ title: string; priority?: string }>;
   tags?: string[];
 }
 
@@ -269,6 +269,99 @@ export async function deleteProjectTemplate(tenantId: string, templateId: string
   }
 }
 
+async function populateProjectFromTemplate(
+  tx: any,
+  params: {
+    tenantId: string;
+    projectId: string;
+    ownerId: string;
+    template: ProjectTemplateRecord;
+    baseDate: Date;
+  }
+): Promise<{ milestonesCreated: number; tasksCreated: number }> {
+  const { tenantId, projectId, ownerId, template, baseDate } = params;
+  const milestoneRefMap = new Map<string, string>();
+  let milestonesCreated = 0;
+
+  for (const ms of template.milestones || []) {
+    if (!ms?.title?.trim()) continue;
+    const offsetDays = Number(ms.dueOffsetDays);
+    const dueDate =
+      Number.isFinite(offsetDays) && offsetDays >= 0
+        ? new Date(baseDate.getTime() + offsetDays * 86400000)
+        : null;
+
+    const createdMs = await tx.projectMilestone.create({
+      data: {
+        projectId,
+        tenantId,
+        title: ms.title.trim(),
+        description: ms.description || '',
+        dueDate,
+        status: 'pending',
+        completionPercentage: 0,
+      },
+    });
+    if (ms.id) {
+      milestoneRefMap.set(ms.id, createdMs.id);
+    }
+    milestonesCreated++;
+  }
+
+  let tasksCreated = 0;
+  for (const t of template.tasks || []) {
+    if (!t?.title?.trim()) continue;
+    const offsetDays = Number(t.dueOffsetDays);
+    const dueDate =
+      Number.isFinite(offsetDays) && offsetDays >= 0
+        ? new Date(baseDate.getTime() + offsetDays * 86400000)
+        : null;
+
+    const mappedMilestoneId = t.milestoneRefId ? milestoneRefMap.get(t.milestoneRefId) || null : null;
+
+    const createdTask = await tx.task.create({
+      data: {
+        tenantId,
+        projectId,
+        title: t.title.trim(),
+        description: t.description || '',
+        status: t.status || 'todo',
+        priority: t.priority || 'medium',
+        category: t.issueType || 'task',
+        creatorId: ownerId,
+        assigneeId: ownerId,
+        dueDate,
+        milestoneId: mappedMilestoneId,
+        estimatedHours: Number(t.estimatedHours) || 0,
+        actualHours: 0,
+        customFields: {
+          issueType: t.issueType || 'task',
+          tags: Array.isArray(t.tags) ? t.tags : [],
+          sourceTemplateId: template.id,
+        },
+      },
+    });
+
+    if (Array.isArray(t.subtasks) && t.subtasks.length > 0) {
+      const validSubtasks = t.subtasks.filter((st) => st?.title?.trim());
+      if (validSubtasks.length > 0) {
+        await tx.subTask.createMany({
+          data: validSubtasks.map((st) => ({
+            taskId: createdTask.id,
+            title: st.title.trim(),
+            completed: false,
+            priority: st.priority || t.priority || 'medium',
+          })),
+        });
+      }
+    }
+
+    tasksCreated++;
+  }
+
+  return { milestonesCreated, tasksCreated };
+}
+
 /**
  * Instantiates a ProjectTemplate into a live Project with its ProjectBudget,
  * Milestones, Tasks, and checklist SubTasks inside a single transaction.
@@ -338,86 +431,66 @@ export async function instantiateProjectTemplate(
       },
     });
 
-    const milestoneRefMap = new Map<string, string>();
-    let milestonesCreated = 0;
-
-    for (const ms of template.milestones || []) {
-      if (!ms?.title?.trim()) continue;
-      const offsetDays = Number(ms.dueOffsetDays);
-      const dueDate =
-        Number.isFinite(offsetDays) && offsetDays >= 0
-          ? new Date(baseDate.getTime() + offsetDays * 86400000)
-          : null;
-
-      const createdMs = await tx.projectMilestone.create({
-        data: {
-          projectId: project.id,
-          tenantId,
-          title: ms.title.trim(),
-          description: ms.description || '',
-          dueDate,
-          status: 'pending',
-          completionPercentage: 0,
-        },
-      });
-      if (ms.id) {
-        milestoneRefMap.set(ms.id, createdMs.id);
-      }
-      milestonesCreated++;
-    }
-
-    let tasksCreated = 0;
-    for (const t of template.tasks || []) {
-      if (!t?.title?.trim()) continue;
-      const offsetDays = Number(t.dueOffsetDays);
-      const dueDate =
-        Number.isFinite(offsetDays) && offsetDays >= 0
-          ? new Date(baseDate.getTime() + offsetDays * 86400000)
-          : null;
-
-      const mappedMilestoneId = t.milestoneRefId ? milestoneRefMap.get(t.milestoneRefId) || null : null;
-
-      const createdTask = await tx.task.create({
-        data: {
-          tenantId,
-          projectId: project.id,
-          title: t.title.trim(),
-          description: t.description || '',
-          status: t.status || 'todo',
-          priority: t.priority || 'medium',
-          category: t.issueType || 'task',
-          creatorId: ownerId,
-          assigneeId: ownerId,
-          dueDate,
-          milestoneId: mappedMilestoneId,
-          estimatedHours: Number(t.estimatedHours) || 0,
-          actualHours: 0,
-          customFields: {
-            issueType: t.issueType || 'task',
-            tags: Array.isArray(t.tags) ? t.tags : [],
-            sourceTemplateId: template.id,
-          },
-        },
-      });
-
-      if (Array.isArray(t.subtasks) && t.subtasks.length > 0) {
-        const validSubtasks = t.subtasks.filter((st) => st?.title?.trim());
-        if (validSubtasks.length > 0) {
-          await tx.subTask.createMany({
-            data: validSubtasks.map((st) => ({
-              taskId: createdTask.id,
-              title: st.title.trim(),
-              completed: false,
-              priority: t.priority || 'medium',
-            })),
-          });
-        }
-      }
-
-      tasksCreated++;
-    }
+    const { milestonesCreated, tasksCreated } = await populateProjectFromTemplate(tx, {
+      tenantId,
+      projectId: project.id,
+      ownerId,
+      template,
+      baseDate,
+    });
 
     return { project, milestonesCreated, tasksCreated };
+  });
+
+  return {
+    project: result.project,
+    template,
+    milestonesCreated: result.milestonesCreated,
+    tasksCreated: result.tasksCreated,
+  };
+}
+
+/**
+ * Applies a ProjectTemplate onto an existing Project by appending its
+ * Milestones, Tasks, and checklist SubTasks inside a single transaction.
+ */
+export async function applyProjectTemplateToProject(
+  tenantId: string,
+  templateId: string,
+  projectId: string,
+  options: { userId?: string; startDate?: Date } = {}
+): Promise<{
+  project: any;
+  template: ProjectTemplateRecord;
+  milestonesCreated: number;
+  tasksCreated: number;
+}> {
+  const template = await getProjectTemplateById(tenantId, templateId);
+  if (!template) {
+    throw new Error(`Project template "${templateId}" not found in active tenant.`);
+  }
+
+  const baseDate = options.startDate || new Date();
+
+  const result = await prisma.$transaction(async (tx) => {
+    const existingProject = await tx.project.findFirst({
+      where: { id: projectId, tenantId },
+    });
+    if (!existingProject) {
+      throw new Error(`Project "${projectId}" not found in active tenant.`);
+    }
+
+    const ownerId = options.userId || existingProject.ownerId || 'usr-system';
+
+    const { milestonesCreated, tasksCreated } = await populateProjectFromTemplate(tx, {
+      tenantId,
+      projectId: existingProject.id,
+      ownerId,
+      template,
+      baseDate,
+    });
+
+    return { project: existingProject, milestonesCreated, tasksCreated };
   });
 
   return {

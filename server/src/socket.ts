@@ -2,9 +2,9 @@ import { Server as HttpServer } from 'node:http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import jwt from 'jsonwebtoken';
-import { prisma } from './config/db.js';
+import { withTenantTx } from './utils/tenantTx.js';
 import { createRedisConnection } from './config/redis.js';
-import { AuthUserClaims } from './types/auth.js';
+import { AuthUserClaims, EXTERNAL_CLIENT_ROLE } from './types/auth.js';
 
 if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
   throw new Error('[FATAL SECURITY EXCEPTION] JWT_SECRET must be explicitly defined in environment variables for production execution.');
@@ -90,6 +90,11 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
         return next(new Error('Invalid token payload'));
       }
 
+      if (decoded.role === EXTERNAL_CLIENT_ROLE || decoded.scope === 'EXTERNAL_CLIENT_PORTAL') {
+        console.warn(`[Socket.io Auth] Connection rejected: External client portal token denied for user ${decoded.email || decoded.userId}.`);
+        return next(new Error('Forbidden: External client portal tokens cannot access internal workspace sockets'));
+      }
+
       socket.user = decoded;
       next();
     } catch (err: any) {
@@ -111,10 +116,12 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
     socket.on('join_project_room', async (projectId: string) => {
       if (!projectId) return;
       try {
-        const project = await prisma.project.findFirst({
-          where: { id: projectId, tenantId: user.tenantId },
-          select: { id: true },
-        });
+        const project = await withTenantTx(user.tenantId, async (tx, tenantId) =>
+          tx.project.findFirst({
+            where: { id: projectId, tenantId },
+            select: { id: true },
+          })
+        );
         if (!project) {
           console.warn(`⚠️ [Socket.io] User ${user.email} denied access to project room ${projectId}`);
           return;
@@ -135,10 +142,14 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
       console.log(`🚪 [Socket.io] User ${user.email} left project room: ${projectRoom}`);
     });
 
-    // Client-initiated collaborative events
+    // Client-initiated collaborative events (only allowed if socket is verified member of projectRoom)
     socket.on('kanban:task_moved', (data: { projectId: string; taskId: string; newStatus: string; position?: number }) => {
-      if (!data.projectId) return;
+      if (!data?.projectId) return;
       const projectRoom = `tenant:${user.tenantId}:project:${data.projectId}`;
+      if (!socket.rooms.has(projectRoom)) {
+        console.warn(`⚠️ [Socket.io] Blocked unjoined kanban:task_moved emit from ${user.email} targeting ${projectRoom}`);
+        return;
+      }
       socket.to(projectRoom).emit('kanban:task_moved', {
         ...data,
         movedBy: { userId: user.userId, email: user.email },
@@ -147,8 +158,12 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
     });
 
     socket.on('gantt:task_rescheduled', (data: { projectId: string; taskId: string; startDate: string; dueDate: string }) => {
-      if (!data.projectId) return;
+      if (!data?.projectId) return;
       const projectRoom = `tenant:${user.tenantId}:project:${data.projectId}`;
+      if (!socket.rooms.has(projectRoom)) {
+        console.warn(`⚠️ [Socket.io] Blocked unjoined gantt:task_rescheduled emit from ${user.email} targeting ${projectRoom}`);
+        return;
+      }
       socket.to(projectRoom).emit('gantt:task_rescheduled', {
         ...data,
         rescheduledBy: { userId: user.userId, email: user.email },

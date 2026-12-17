@@ -1,7 +1,14 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import nodemailer from 'nodemailer';
+import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
+import {
+  encryptVaultString,
+  decryptVaultString,
+  VAULT_VERSION_PREFIX,
+} from '../infra/aes256GcmVault.js';
 import {
   DEFAULT_COMPANY_DETAILS,
   DEFAULT_ALL_ACTIVE_MODULES,
@@ -858,18 +865,65 @@ export async function createOrUpdateUser(req: Request, res: Response): Promise<v
 // 6. EMAIL CONFIG & TEMPLATES
 // ============================================================================
 
+const EMAIL_SECRET_MASK = '••••••••';
+
+function isEncryptedVaultValue(value: unknown): boolean {
+  return typeof value === 'string' && value.startsWith(`${VAULT_VERSION_PREFIX}:`);
+}
+
+function isMaskedSecretPlaceholder(value: unknown): boolean {
+  return typeof value === 'string' && (value.trim() === EMAIL_SECRET_MASK || /^\*{4,}/.test(value.trim()));
+}
+
+function encryptEmailSecret(value: string | null | undefined): string | null {
+  if (!value || !value.trim()) return null;
+  if (isEncryptedVaultValue(value)) return value;
+  return encryptVaultString('email_config', value.trim());
+}
+
+function decryptEmailSecret(value: unknown): string {
+  if (typeof value !== 'string' || !value) return '';
+  if (isEncryptedVaultValue(value)) {
+    return decryptVaultString('email_config', value);
+  }
+  return value;
+}
+
+function sanitizeEmailConfigForResponse(config: any) {
+  const rawSmtp =
+    config.smtpSettings && typeof config.smtpSettings === 'object'
+      ? { ...(config.smtpSettings as Record<string, any>) }
+      : undefined;
+
+  if (rawSmtp && typeof rawSmtp.password === 'string' && rawSmtp.password.length > 0) {
+    rawSmtp.hasPassword = true;
+    rawSmtp.password = EMAIL_SECRET_MASK;
+  } else if (rawSmtp) {
+    rawSmtp.hasPassword = false;
+  }
+
+  const hasApiKey = typeof config.apiKey === 'string' && config.apiKey.length > 0;
+
+  return {
+    ...config,
+    apiKey: hasApiKey ? EMAIL_SECRET_MASK : null,
+    hasApiKey,
+    smtpSettings: rawSmtp ?? null,
+    smtp: rawSmtp,
+  };
+}
+
 export async function getEmailConfig(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = getTenantId(req);
-    const config = await prisma.emailConfig.findUnique({
-      where: { tenantId },
-    });
+    const config = await withTenantTx(tenantId, async (tx, canonicalTenantId) =>
+      tx.emailConfig.findUnique({
+        where: { tenantId: canonicalTenantId },
+      })
+    );
 
     if (config) {
-      res.json({
-        ...config,
-        smtp: config.smtpSettings || undefined,
-      });
+      res.json(sanitizeEmailConfigForResponse(config));
       return;
     }
 
@@ -877,10 +931,12 @@ export async function getEmailConfig(req: Request, res: Response): Promise<void>
       provider: 'smtp',
       senderName: 'Shogun Automation Gateway',
       senderEmail: 'notifications@shogunate.dev',
+      hasApiKey: false,
       smtp: {
         host: 'smtp.mailtrap.io',
         port: 587,
         encryption: 'tls',
+        hasPassword: false,
       },
     });
   } catch (err: any) {
@@ -896,39 +952,82 @@ export async function updateEmailConfig(req: Request, res: Response): Promise<vo
     const tenantId = getTenantId(req);
     const { provider, senderName, fromName, senderEmail, fromEmail, apiKey, domain, smtp, smtpSettings, updatedBy } = req.body;
 
-    const resolvedSmtp = smtp || smtpSettings || null;
+    const config = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const existing = await tx.emailConfig.findUnique({
+        where: { tenantId: canonicalTenantId },
+      });
 
-    const config = await prisma.emailConfig.upsert({
-      where: { tenantId },
-      create: {
-        tenantId,
-        provider: provider || 'smtp',
-        senderName: senderName || fromName || 'Shogun Automation Gateway',
-        fromName: senderName || fromName || 'Shogun Automation Gateway',
-        senderEmail: senderEmail || fromEmail || 'notifications@shogunate.dev',
-        fromEmail: senderEmail || fromEmail || 'notifications@shogunate.dev',
-        apiKey: apiKey || null,
-        domain: domain || null,
-        smtpSettings: resolvedSmtp,
-        updatedBy: updatedBy || req.user?.userId || (req.user as any)?.uid || 'system',
-      },
-      update: {
-        provider: provider || undefined,
-        senderName: senderName || fromName || undefined,
-        fromName: senderName || fromName || undefined,
-        senderEmail: senderEmail || fromEmail || undefined,
-        fromEmail: senderEmail || fromEmail || undefined,
-        apiKey: apiKey !== undefined ? apiKey : undefined,
-        domain: domain !== undefined ? domain : undefined,
-        smtpSettings: resolvedSmtp !== undefined ? resolvedSmtp : undefined,
-        updatedBy: updatedBy || req.user?.userId || (req.user as any)?.uid || 'system',
-      },
+      const existingSmtp =
+        existing?.smtpSettings && typeof existing.smtpSettings === 'object'
+          ? (existing.smtpSettings as Record<string, any>)
+          : {};
+
+      const incomingSmtp = smtp || smtpSettings;
+      let resolvedSmtp: Record<string, any> | null | undefined = undefined;
+
+      if (incomingSmtp && typeof incomingSmtp === 'object') {
+        const nextSmtp: Record<string, any> = { ...incomingSmtp };
+        delete nextSmtp.hasPassword;
+
+        if (nextSmtp.password === undefined || isMaskedSecretPlaceholder(nextSmtp.password)) {
+          if (existingSmtp.password) {
+            nextSmtp.password = existingSmtp.password;
+          } else {
+            delete nextSmtp.password;
+          }
+        } else if (typeof nextSmtp.password === 'string' && nextSmtp.password.trim()) {
+          nextSmtp.password = encryptEmailSecret(nextSmtp.password);
+        } else {
+          nextSmtp.password = null;
+        }
+        resolvedSmtp = nextSmtp;
+      } else if (incomingSmtp === null) {
+        resolvedSmtp = null;
+      }
+
+      let resolvedApiKey: string | null | undefined = undefined;
+      if (apiKey !== undefined) {
+        if (isMaskedSecretPlaceholder(apiKey)) {
+          resolvedApiKey = existing?.apiKey ?? null;
+        } else {
+          resolvedApiKey = encryptEmailSecret(apiKey);
+        }
+      }
+
+      return tx.emailConfig.upsert({
+        where: { tenantId: canonicalTenantId },
+        create: {
+          tenantId: canonicalTenantId,
+          provider: provider || 'smtp',
+          senderName: senderName || fromName || 'Shogun Automation Gateway',
+          fromName: senderName || fromName || 'Shogun Automation Gateway',
+          senderEmail: senderEmail || fromEmail || 'notifications@shogunate.dev',
+          fromEmail: senderEmail || fromEmail || 'notifications@shogunate.dev',
+          apiKey: resolvedApiKey ?? null,
+          domain: domain || null,
+          smtpSettings: resolvedSmtp === null ? Prisma.DbNull : resolvedSmtp,
+          updatedBy: updatedBy || req.user?.userId || (req.user as any)?.uid || 'system',
+        },
+        update: {
+          provider: provider || undefined,
+          senderName: senderName || fromName || undefined,
+          fromName: senderName || fromName || undefined,
+          senderEmail: senderEmail || fromEmail || undefined,
+          fromEmail: senderEmail || fromEmail || undefined,
+          apiKey: resolvedApiKey,
+          domain: domain !== undefined ? domain : undefined,
+          smtpSettings:
+            resolvedSmtp === undefined
+              ? undefined
+              : resolvedSmtp === null
+                ? Prisma.DbNull
+                : resolvedSmtp,
+          updatedBy: updatedBy || req.user?.userId || (req.user as any)?.uid || 'system',
+        },
+      });
     });
 
-    res.json({
-      ...config,
-      smtp: config.smtpSettings || undefined,
-    });
+    res.json(sanitizeEmailConfigForResponse(config));
   } catch (err: any) {
     res.status(500).json({
       error: 'Failed to save email configuration.',
@@ -941,18 +1040,28 @@ export async function testEmailConnection(req: Request, res: Response): Promise<
   try {
     const tenantId = getTenantId(req);
     const { config, testRecipient } = req.body;
-    const storedConfig = await prisma.emailConfig.findUnique({ where: { tenantId } });
+    const storedConfig = await withTenantTx(tenantId, async (tx, canonicalTenantId) =>
+      tx.emailConfig.findUnique({ where: { tenantId: canonicalTenantId } })
+    );
     const provider = config?.provider || storedConfig?.provider || 'smtp';
-    const smtp = config?.smtp || config?.smtpSettings || (storedConfig?.smtpSettings as any) || {};
+    const storedSmtp = (storedConfig?.smtpSettings as Record<string, any>) || {};
+    const incomingSmtp = config?.smtp || config?.smtpSettings || {};
+    const smtp = { ...storedSmtp, ...incomingSmtp };
 
-    if (provider === 'smtp' && smtp.host && smtp.username && smtp.password) {
+    const rawPassword =
+      incomingSmtp.password && !isMaskedSecretPlaceholder(incomingSmtp.password)
+        ? incomingSmtp.password
+        : storedSmtp.password;
+    const resolvedPassword = decryptEmailSecret(rawPassword);
+
+    if (provider === 'smtp' && smtp.host && smtp.username && resolvedPassword) {
       const transporter = nodemailer.createTransport({
         host: smtp.host,
         port: Number(smtp.port) || 587,
         secure: Boolean(smtp.secure) || Number(smtp.port) === 465,
         auth: {
           user: smtp.username,
-          pass: smtp.password,
+          pass: resolvedPassword,
         },
         connectionTimeout: 5000,
         greetingTimeout: 5000,

@@ -76,6 +76,10 @@ const OPTION_PRESETS: Array<{ name: string; values: string[] }> = [
   { name: 'RAG Status', values: ['Green', 'Amber', 'Red'] },
   { name: 'Yes / No', values: ['Yes', 'No', 'N/A'] },
   { name: 'T-Shirt Size', values: ['XS', 'S', 'M', 'L', 'XL'] },
+  {
+    name: 'Template Categories',
+    values: ['Delivery', 'Software', 'Onboarding', 'Marketing', 'AEC / Construction', 'Consulting', 'General'],
+  },
 ];
 
 function slugifyFieldKey(label: string): string {

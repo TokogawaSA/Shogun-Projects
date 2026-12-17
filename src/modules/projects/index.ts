@@ -8,10 +8,10 @@ export { ProjectWorkspace } from './ProjectWorkspace';
 export { default } from './ProjectWorkspace';
 
 // Views & Components
+export { ProjectOverview } from './components/ProjectOverview';
 export { ProjectBoard } from './components/ProjectBoard';
 export { ProjectTaskList } from './components/ProjectTaskList';
 export { ProjectMilestones } from './components/ProjectMilestones';
-export { ProjectOverview } from './components/ProjectOverview';
 export { ProjectGanttTimeline } from './components/ProjectGanttTimeline';
 export { ProjectTimesheetGrid } from './components/ProjectTimesheetGrid';
 export { ProjectTemplatesSection } from './components/ProjectTemplatesSection';

@@ -15,8 +15,8 @@
     "semantic_hash": "ef3ba2a81ba19f8ea5ddf625521e96f0"
   },
   "src/App.tsx": {
-    "mtime": 1796568350.9234672,
-    "ast_hash": "a5101ea53e6d14ef85197660df9a9ecf",
+    "mtime": 1797431366.7159488,
+    "ast_hash": "194d813140f433b7c43dc8c5909b8c35",
     "semantic_hash": ""
   },
   "src/components/Header.tsx": {
@@ -115,8 +115,8 @@
     "semantic_hash": ""
   },
   "src/modules/settings/customization/PicklistEditorModal.tsx": {
-    "mtime": 1796059192.5949266,
-    "ast_hash": "6b23743c02dee225f1c292aa1f1d3e46",
+    "mtime": 1797539934.9904516,
+    "ast_hash": "81b1900f9365ec1ae7895708cf0b197b",
     "semantic_hash": ""
   },
   "src/modules/settings/views/AccessViews.tsx": {
@@ -135,8 +135,8 @@
     "semantic_hash": ""
   },
   "src/modules/settings/views/CustomizationViews.tsx": {
-    "mtime": 1796059193.9498067,
-    "ast_hash": "81f127858423b4671f3246606c590f25",
+    "mtime": 1797539934.8139296,
+    "ast_hash": "312e79df729d40b5d728affb4dcbed4b",
     "semantic_hash": ""
   },
   "src/modules/settings/views/SystemViews.tsx": {
@@ -205,8 +205,8 @@
     "semantic_hash": ""
   },
   "server/src/app.ts": {
-    "mtime": 1796568027.1048157,
-    "ast_hash": "f5ec99eecae4db6d35c8272b525937ed",
+    "mtime": 1797431366.4515364,
+    "ast_hash": "8e6db2ba40e1c7da7f8970c751f7a4b0",
     "semantic_hash": ""
   },
   "server/src/config/db.ts": {
@@ -275,8 +275,8 @@
     "semantic_hash": ""
   },
   "server/src/routes/projectRoutes.ts": {
-    "mtime": 1795876724.1513898,
-    "ast_hash": "b2299365153d7d98eacd1ff799746af2",
+    "mtime": 1797541798.0897348,
+    "ast_hash": "f8f02db4c5d6322120b0f91a8040a609",
     "semantic_hash": ""
   },
   "server/src/server.ts": {
@@ -470,13 +470,13 @@
     "semantic_hash": ""
   },
   "server/src/utils/tenantTx.ts": {
-    "mtime": 1796567410.052031,
-    "ast_hash": "5e20147556c7faff59b79f2db139c55e",
+    "mtime": 1797431366.1709895,
+    "ast_hash": "319c727e47bdd775ebd067426eb03add",
     "semantic_hash": ""
   },
   "server/src/workers/emailWorker.ts": {
-    "mtime": 1796567577.248939,
-    "ast_hash": "23dbbf9a6ea03d5f1445a911456de210",
+    "mtime": 1797431352.5707026,
+    "ast_hash": "a189c63664cfea6064dcea730f332c4f",
     "semantic_hash": ""
   },
   "server/src/workers/healthCheckWorker.ts": {
@@ -495,8 +495,8 @@
     "semantic_hash": ""
   },
   "server/src/controllers/settingsController.ts": {
-    "mtime": 1796567785.752856,
-    "ast_hash": "4946972fb45e7b292c70a861a41f5051",
+    "mtime": 1797431447.6866696,
+    "ast_hash": "23a323c9dd89d18bebeb5cdf1567dc39",
     "semantic_hash": ""
   },
   "server/src/mcp/crmTools.ts": {
@@ -515,8 +515,8 @@
     "semantic_hash": ""
   },
   "server/src/socket.ts": {
-    "mtime": 1796567530.3960226,
-    "ast_hash": "baaeaed45f7b161cc61757fd6cdeb175",
+    "mtime": 1797431306.538641,
+    "ast_hash": "b942b843a6dbfbc34c815b369140edbc",
     "semantic_hash": ""
   },
   "ecosystem.config.cjs": {
@@ -555,8 +555,8 @@
     "semantic_hash": ""
   },
   "src/modules/projects/index.ts": {
-    "mtime": 1795876900.7342453,
-    "ast_hash": "285da1f24c56c7456bb398adc339c976",
+    "mtime": 1797540954.808749,
+    "ast_hash": "22564dc9918da222aa90c22743b6f6b2",
     "semantic_hash": ""
   },
   "src/modules/settings/workflow-builder/NodeConfigDrawer.tsx": {
@@ -620,8 +620,8 @@
     "semantic_hash": ""
   },
   "src/modules/projects/ProjectWorkspace.tsx": {
-    "mtime": 1795877096.043679,
-    "ast_hash": "6fc1299e7e4206c0a4f9440e62a7c436",
+    "mtime": 1797542310.9462614,
+    "ast_hash": "ea309f8a4e675aea80a96b8686cc054f",
     "semantic_hash": ""
   },
   "server/src/controllers/formController.ts": {
@@ -680,13 +680,13 @@
     "semantic_hash": ""
   },
   "src/modules/projects/services/projectService.ts": {
-    "mtime": 1795877101.3740203,
-    "ast_hash": "93b21fc3112b4baec4041a119e5006df",
+    "mtime": 1797542210.3137388,
+    "ast_hash": "98913bce75f54d0dd7e26211d3691809",
     "semantic_hash": ""
   },
   "src/modules/projects/types.ts": {
-    "mtime": 1795876892.8383772,
-    "ast_hash": "982632b029b33369511eb9fa659dd80f",
+    "mtime": 1797543582.432919,
+    "ast_hash": "0e5ca143466b47aac14a6ec2b51982f0",
     "semantic_hash": ""
   },
   "src/modules/settings/forms/FormSubmissionsModal.tsx": {
@@ -920,8 +920,8 @@
     "semantic_hash": ""
   },
   "docker-compose.sa.yml": {
-    "mtime": 1795535375.976599,
-    "ast_hash": "4406f01769d54e044a446e606205efcf",
+    "mtime": 1797431352.7966726,
+    "ast_hash": "3b968b625c6fec08ca9f9a2dca1fdcd9",
     "semantic_hash": ""
   },
   "server/prisma/migrations/00000000000000_baseline/migration.sql": {
@@ -1200,8 +1200,8 @@
     "semantic_hash": ""
   },
   "src/config/moduleRegistry.ts": {
-    "mtime": 1796568091.4992478,
-    "ast_hash": "37d39c2138cb2d5e7e2bb95bcc2fd93f",
+    "mtime": 1797539926.5126512,
+    "ast_hash": "dd93cb8bc51c344fb9f45ef3f23a3786",
     "semantic_hash": ""
   },
   "src/context/SettingsContext.tsx": {
@@ -1260,23 +1260,23 @@
     "semantic_hash": ""
   },
   "server/src/controllers/projectTemplateController.ts": {
-    "mtime": 1795876722.3314154,
-    "ast_hash": "b000e72262a283b236c128bb7569c120",
+    "mtime": 1797541798.027799,
+    "ast_hash": "13ffce23a862d99746af298b51565ba9",
     "semantic_hash": ""
   },
   "server/src/services/projectTemplateService.ts": {
-    "mtime": 1795876720.9882715,
-    "ast_hash": "b34f2344a388264f66dcaddbf4caf3e6",
+    "mtime": 1797543515.7506163,
+    "ast_hash": "be6d0df58dccb37e9d7568aeeffb26bd",
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectTemplateEditorModal.tsx": {
-    "mtime": 1795876897.079634,
-    "ast_hash": "43822ec90d6cbc65405c1fe88b58bd76",
+    "mtime": 1797543652.9348621,
+    "ast_hash": "cd7996caec9a64338b88ca9195703493",
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectTemplatesSection.tsx": {
-    "mtime": 1795876898.9958444,
-    "ast_hash": "3f719fa8c2cba630f9fbde023e0e260c",
+    "mtime": 1797543653.2880776,
+    "ast_hash": "071bf002ba635aa06c6843aada1407d7",
     "semantic_hash": ""
   },
   "server/prisma/migrations/20261201173000_harden_immutable_audit_trails/migration.sql": {
@@ -1505,8 +1505,8 @@
     "semantic_hash": ""
   },
   "server/src/infra/aes256GcmVault.ts": {
-    "mtime": 1796567298.065069,
-    "ast_hash": "838e59b5527385d9726b4c242d667471",
+    "mtime": 1797431319.3269281,
+    "ast_hash": "2c11e8d30b7f2a1285bb52133e38d77e",
     "semantic_hash": ""
   },
   "server/src/infra/boundedTtlMap.ts": {

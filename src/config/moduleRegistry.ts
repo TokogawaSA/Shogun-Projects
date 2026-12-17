@@ -381,6 +381,13 @@ const RAW_MODULE_REGISTRY: Record<SupportedModule, RawModuleRegistryDefinition> 
         description: 'Standard delivery phases / milestone gates.',
         defaultValues: ['Kickoff & Discovery', 'Schematic Design (SD)', 'Design Development (DD)', 'Construction Docs (CD)', 'QA & Handover'],
       },
+      {
+        key: 'projects.templateCategory',
+        field: 'templateCategory',
+        label: 'Template Categories',
+        description: 'Categories for organizing reusable project templates and blueprints.',
+        defaultValues: ['Delivery', 'Software', 'Onboarding', 'Marketing', 'AEC / Construction', 'Consulting', 'General'],
+      },
     ],
     samplePayload: {
       code: 'PRJ-2001',

@@ -18,7 +18,9 @@ x-sa-common-env: &sa-common-env
   DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be provided}
   DB_NAME: ${DB_NAME:-shogun_db}
   DB_SCHEMA: ${DB_SCHEMA:-public}
-  DB_SSL: ${DB_SSL:-true}
+  # Bundled postgres/pgbouncer/redis run on the private sa_vpc_net bridge without TLS certs;
+  # override DB_SSL=true and REDIS_TLS=true when pointing at external managed SA cloud endpoints.
+  DB_SSL: ${DB_SSL:-false}
   DB_PGBOUNCER: "true"
   DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-10}
   DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
@@ -27,7 +29,7 @@ x-sa-common-env: &sa-common-env
   REDIS_HOST: ${REDIS_HOST:-redis}
   REDIS_PORT: ${REDIS_PORT:-6379}
   REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be provided}
-  REDIS_TLS: ${REDIS_TLS:-true}
+  REDIS_TLS: ${REDIS_TLS:-false}
   S3_REGION: ${S3_REGION:-af-south-1}
   S3_ENDPOINT: ${S3_ENDPOINT:-}
   S3_BUCKET: ${S3_BUCKET:-shogun-za-vault}
@@ -36,6 +38,7 @@ x-sa-common-env: &sa-common-env
   S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE:-false}
   JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be provided}
   CRON_SECRET: ${CRON_SECRET:?CRON_SECRET must be provided}
+  MASTER_ENCRYPTION_KEY: ${MASTER_ENCRYPTION_KEY:?MASTER_ENCRYPTION_KEY must be provided}
   CORS_ORIGIN: ${CORS_ORIGIN:-}
   CLIENT_ORIGIN: ${CLIENT_ORIGIN:-}
 

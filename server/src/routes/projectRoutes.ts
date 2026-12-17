@@ -36,6 +36,7 @@ import {
   updateProjectTemplate,
   deleteProjectTemplate,
   instantiateProjectTemplate,
+  applyProjectTemplate,
 } from '../controllers/projectTemplateController.js';
 
 export const projectRouter = Router();
@@ -47,6 +48,7 @@ projectRouter.post('/templates', createProjectTemplate);
 projectRouter.put('/templates/:id', updateProjectTemplate);
 projectRouter.delete('/templates/:id', deleteProjectTemplate);
 projectRouter.post('/templates/:id/instantiate', instantiateProjectTemplate);
+projectRouter.post('/templates/:id/apply', applyProjectTemplate);
 
 // Projects
 projectRouter.get('/', getProjects);

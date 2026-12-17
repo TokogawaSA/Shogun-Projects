@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import dotenv from 'dotenv';
 import './config/env.js';
-import { prisma } from './config/db.js';
+import { withTenantTx } from './utils/tenantTx.js';
 import { authenticateTenant, authenticatePortalSession } from './middleware/auth.js';
 import { idempotencyMiddleware } from './middleware/idempotencyMiddleware.js';
 import { updateTask, addTimeLog } from './controllers/projectController.js';
@@ -160,10 +160,12 @@ app.post('/api/v1/timelogs', authenticateTenant, idempotencyMiddleware, async (r
     }
 
     if (!projectId) {
-      const taskRecord = await prisma.task.findFirst({
-        where: { id: taskId, tenantId },
-        select: { projectId: true },
-      });
+      const taskRecord = await withTenantTx(tenantId, async (tx, canonicalTenantId) =>
+        tx.task.findFirst({
+          where: { id: taskId, tenantId: canonicalTenantId },
+          select: { projectId: true },
+        })
+      );
       if (!taskRecord) {
         res.status(404).json({ error: 'Task not found in tenant.' });
         return;

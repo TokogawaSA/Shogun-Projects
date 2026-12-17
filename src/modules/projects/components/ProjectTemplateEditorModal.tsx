@@ -11,6 +11,8 @@ import {
   Loader2,
   ToggleLeft,
   ToggleRight,
+  Check,
+  SlidersHorizontal,
 } from 'lucide-react';
 import {
   ProjectTemplate,
@@ -19,6 +21,9 @@ import {
   TaskPriority,
   DEFAULT_COLUMNS,
 } from '../types';
+import { useSettings } from '../../../context/SettingsContext';
+import { MODULE_REGISTRY } from '../../../config/moduleRegistry';
+import { PicklistEditorModal } from '../../settings/customization/PicklistEditorModal';
 
 interface ProjectTemplateEditorModalProps {
   isOpen: boolean;
@@ -28,15 +33,16 @@ interface ProjectTemplateEditorModalProps {
   onSave: (payload: Partial<ProjectTemplate>) => Promise<void>;
 }
 
-const TEMPLATE_CATEGORIES = [
-  'Delivery',
-  'Software',
-  'Onboarding',
-  'Marketing',
-  'AEC / Construction',
-  'Consulting',
-  'General',
-];
+const DEFAULT_TEMPLATE_CATEGORIES =
+  MODULE_REGISTRY.projects?.defaultPicklists?.templateCategory || [
+    'Delivery',
+    'Software',
+    'Onboarding',
+    'Marketing',
+    'AEC / Construction',
+    'Consulting',
+    'General',
+  ];
 
 const MERGE_TAG_HINTS = ['{{dealName}}', '{{company}}', '{{accountName}}', '{{dealNumber}}', '{{firstName}}'];
 
@@ -47,14 +53,24 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
   initialDraft,
   onSave,
 }) => {
+  const { systemConfig, getPicklistValues, saveSystemConfigPatch } = useSettings();
+  const configuredCategories = getPicklistValues('projects', 'templateCategory');
+  const baseCategories =
+    configuredCategories.length > 0 ? configuredCategories : DEFAULT_TEMPLATE_CATEGORIES;
+
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('Delivery');
+  const [category, setCategory] = useState(baseCategories[0] || 'Delivery');
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState('');
+  const [savingCategory, setSavingCategory] = useState(false);
+  const [isCategoryEditorOpen, setIsCategoryEditorOpen] = useState(false);
   const [description, setDescription] = useState('');
   const [defaultTitlePattern, setDefaultTitlePattern] = useState('');
   const [defaultDescription, setDefaultDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [milestones, setMilestones] = useState<ProjectTemplateMilestone[]>([]);
   const [tasks, setTasks] = useState<ProjectTemplateTask[]>([]);
+  const [subtaskDrafts, setSubtaskDrafts] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -62,7 +78,10 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
     if (!isOpen) return;
     const src = existingTemplate || initialDraft;
     setName(src?.name || '');
-    setCategory(src?.category || 'Delivery');
+    setCategory(src?.category || baseCategories[0] || 'Delivery');
+    setIsAddingCategory(false);
+    setNewCategoryName('');
+    setIsCategoryEditorOpen(false);
     setDescription(src?.description || '');
     setDefaultTitlePattern(src?.defaultTitlePattern || src?.name || '{{dealName}} - Delivery Project');
     setDefaultDescription(src?.defaultDescription || src?.description || '');
@@ -89,15 +108,64 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
             estimatedHours: t.estimatedHours ?? 4,
             dueOffsetDays: t.dueOffsetDays ?? (idx + 1) * 3,
             milestoneRefId: t.milestoneRefId || undefined,
-            subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
+            subtasks: Array.isArray(t.subtasks)
+              ? t.subtasks.map((st) => ({
+                  title: st?.title || '',
+                  priority: st?.priority || t.priority || 'medium',
+                }))
+              : [],
             tags: Array.isArray(t.tags) ? t.tags : [],
           }))
         : []
     );
+    setSubtaskDrafts({});
     setErrorMsg(null);
   }, [isOpen, existingTemplate, initialDraft]);
 
   if (!isOpen) return null;
+
+  const categoryOptions =
+    category && !baseCategories.includes(category) ? [...baseCategories, category] : baseCategories;
+
+  const handleSaveCategories = async (nextValues: string[]) => {
+    const cleaned = nextValues.map((v) => v.trim()).filter(Boolean);
+    await saveSystemConfigPatch({
+      systemPicklists: {
+        ...(systemConfig.systemPicklists || {}),
+        'projects.templateCategory': cleaned,
+      },
+    });
+    if (cleaned.length > 0 && !cleaned.includes(category)) {
+      setCategory(cleaned[0]);
+    }
+  };
+
+  const handleQuickAddCategory = async () => {
+    const trimmed = newCategoryName.trim();
+    if (!trimmed) return;
+    const existingMatch = baseCategories.find(
+      (cat) => cat.toLowerCase() === trimmed.toLowerCase()
+    );
+    if (existingMatch) {
+      setCategory(existingMatch);
+      setIsAddingCategory(false);
+      setNewCategoryName('');
+      return;
+    }
+
+    setSavingCategory(true);
+    setErrorMsg(null);
+    try {
+      await handleSaveCategories([...baseCategories, trimmed]);
+      setCategory(trimmed);
+      setIsAddingCategory(false);
+      setNewCategoryName('');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to add template category.');
+    } finally {
+      setSavingCategory(false);
+    }
+  };
 
   const addMilestone = () => {
     const nextIdx = milestones.length + 1;
@@ -153,6 +221,61 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
     setTasks((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  const addSubtask = (taskIdx: number, title = '') => {
+    setTasks((prev) =>
+      prev.map((t, i) =>
+        i === taskIdx
+          ? {
+              ...t,
+              subtasks: [
+                ...(t.subtasks || []),
+                { title, priority: t.priority || 'medium' },
+              ],
+            }
+          : t
+      )
+    );
+  };
+
+  const updateSubtask = (
+    taskIdx: number,
+    subIdx: number,
+    patch: { title?: string; priority?: TaskPriority }
+  ) => {
+    setTasks((prev) =>
+      prev.map((t, i) =>
+        i === taskIdx
+          ? {
+              ...t,
+              subtasks: (t.subtasks || []).map((st, sIdx) =>
+                sIdx === subIdx ? { ...st, ...patch } : st
+              ),
+            }
+          : t
+      )
+    );
+  };
+
+  const removeSubtask = (taskIdx: number, subIdx: number) => {
+    setTasks((prev) =>
+      prev.map((t, i) =>
+        i === taskIdx
+          ? {
+              ...t,
+              subtasks: (t.subtasks || []).filter((_, sIdx) => sIdx !== subIdx),
+            }
+          : t
+      )
+    );
+  };
+
+  const handleQuickAddSubtask = (taskIdx: number, taskId: string) => {
+    const draft = (subtaskDrafts[taskId] || '').trim();
+    if (!draft) return;
+    addSubtask(taskIdx, draft);
+    setSubtaskDrafts((prev) => ({ ...prev, [taskId]: '' }));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -181,7 +304,12 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
           description: (t.description || '').trim(),
           estimatedHours: Number(t.estimatedHours) || 0,
           dueOffsetDays: Number.isFinite(Number(t.dueOffsetDays)) ? Number(t.dueOffsetDays) : undefined,
-          subtasks: (t.subtasks || []).filter((st) => st.title.trim().length > 0),
+          subtasks: (t.subtasks || [])
+            .filter((st) => st.title.trim().length > 0)
+            .map((st) => ({
+              title: st.title.trim(),
+              priority: st.priority || t.priority || 'medium',
+            })),
         }));
 
       await onSave({
@@ -204,10 +332,11 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate-in fade-in duration-150"
-      onClick={onClose}
-    >
+    <>
+      <div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm animate-in fade-in duration-150"
+        onClick={onClose}
+      >
       <div
         className="w-full max-w-4xl max-h-[92vh] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -282,18 +411,93 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-semibold text-slate-300">Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-violet-500"
-              >
-                {TEMPLATE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-slate-300">Category</label>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddingCategory((prev) => !prev);
+                      setNewCategoryName('');
+                    }}
+                    className="px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-violet-300 flex items-center gap-0.5 transition-colors"
+                    title="Add new template category"
+                  >
+                    <Plus className="w-2.5 h-2.5" />
+                    <span>Add</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsCategoryEditorOpen(true)}
+                    className="px-1.5 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-slate-300 hover:text-white flex items-center gap-1 transition-colors"
+                    title="Edit template categories picklist"
+                  >
+                    <SlidersHorizontal className="w-2.5 h-2.5" />
+                    <span>Edit</span>
+                  </button>
+                </div>
+              </div>
+
+              {isAddingCategory ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleQuickAddCategory();
+                      } else if (e.key === 'Escape') {
+                        e.stopPropagation();
+                        setIsAddingCategory(false);
+                        setNewCategoryName('');
+                      }
+                    }}
+                    placeholder="New category name..."
+                    disabled={savingCategory}
+                    className="flex-1 min-w-0 px-3 py-2 bg-slate-950 border border-violet-500 rounded-xl text-xs text-white placeholder-slate-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleQuickAddCategory}
+                    disabled={savingCategory || !newCategoryName.trim()}
+                    className="p-2 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white transition-colors"
+                    title="Save category"
+                  >
+                    {savingCategory ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Check className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsAddingCategory(false);
+                      setNewCategoryName('');
+                    }}
+                    disabled={savingCategory}
+                    className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors"
+                    title="Cancel"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="w-full px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-xl text-xs text-white focus:outline-none focus:border-violet-500"
+                >
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
           </div>
 
@@ -504,28 +708,105 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        value={task.description || ''}
-                        onChange={(e) => updateTask(idx, { description: e.target.value })}
-                        placeholder="Task instructions or acceptance criteria (optional)"
-                        className="px-2.5 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-[11px] text-slate-300 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
-                      <input
-                        type="text"
-                        value={(task.subtasks || []).map((st) => st.title).join(', ')}
-                        onChange={(e) => {
-                          const items = e.target.value
-                            .split(',')
-                            .map((s) => s.trim())
-                            .filter(Boolean)
-                            .map((title) => ({ title }));
-                          updateTask(idx, { subtasks: items });
-                        }}
-                        placeholder="Checklist subtasks (comma-separated, e.g. Send NDA, Book kickoff)"
-                        className="px-2.5 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-[11px] text-slate-300 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
+                    <input
+                      type="text"
+                      value={task.description || ''}
+                      onChange={(e) => updateTask(idx, { description: e.target.value })}
+                      placeholder="Task instructions or acceptance criteria (optional)"
+                      className="w-full px-2.5 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-[11px] text-slate-300 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                    />
+
+                    {/* Subtasks List */}
+                    <div className="pt-2 border-t border-slate-800/70 space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-semibold">
+                          Subtasks ({(task.subtasks || []).length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => addSubtask(idx, '')}
+                          className="px-2 py-0.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-semibold text-emerald-300 flex items-center gap-1 transition-colors"
+                        >
+                          <Plus className="w-2.5 h-2.5" />
+                          <span>Add Subtask</span>
+                        </button>
+                      </div>
+
+                      {(task.subtasks || []).length > 0 && (
+                        <div className="space-y-1.5">
+                          {(task.subtasks || []).map((st, subIdx) => (
+                            <div
+                              key={`${task.id}_sub_${subIdx}`}
+                              className="flex items-center gap-2"
+                            >
+                              <span className="text-[10px] font-mono text-slate-500 w-4 shrink-0 text-right">
+                                {subIdx + 1}.
+                              </span>
+                              <input
+                                type="text"
+                                value={st.title}
+                                onChange={(e) =>
+                                  updateSubtask(idx, subIdx, { title: e.target.value })
+                                }
+                                placeholder="Subtask title..."
+                                className="flex-1 min-w-0 px-2.5 py-1 bg-slate-950 border border-slate-800 rounded-lg text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                              />
+                              <select
+                                value={st.priority || task.priority || 'medium'}
+                                onChange={(e) =>
+                                  updateSubtask(idx, subIdx, {
+                                    priority: e.target.value as TaskPriority,
+                                  })
+                                }
+                                className="px-2 py-1 bg-slate-950 border border-slate-800 rounded-lg text-[11px] text-slate-300 focus:outline-none focus:border-emerald-500 shrink-0"
+                                title="Subtask priority"
+                              >
+                                <option value="low">Low</option>
+                                <option value="medium">Medium</option>
+                                <option value="high">High</option>
+                                <option value="urgent">Urgent</option>
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => removeSubtask(idx, subIdx)}
+                                className="p-1 text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-md transition-colors shrink-0"
+                                title="Remove subtask"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={subtaskDrafts[task.id] || ''}
+                          onChange={(e) =>
+                            setSubtaskDrafts((prev) => ({
+                              ...prev,
+                              [task.id]: e.target.value,
+                            }))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleQuickAddSubtask(idx, task.id);
+                            }
+                          }}
+                          placeholder="Quick-add subtask and press Enter..."
+                          className="flex-1 min-w-0 px-2.5 py-1 bg-slate-950/60 border border-dashed border-slate-700/80 rounded-lg text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleQuickAddSubtask(idx, task.id)}
+                          disabled={!(subtaskDrafts[task.id] || '').trim()}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-600/80 hover:bg-emerald-500 disabled:opacity-40 text-white text-[10px] font-semibold transition-colors shrink-0"
+                        >
+                          Add
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}
@@ -573,6 +854,24 @@ export const ProjectTemplateEditorModal: React.FC<ProjectTemplateEditorModalProp
         </form>
       </div>
     </div>
+
+    <PicklistEditorModal
+      isOpen={isCategoryEditorOpen}
+      onClose={() => setIsCategoryEditorOpen(false)}
+      mode="edit"
+      fieldName="Template Categories"
+      initialValues={baseCategories}
+      defaultValues={DEFAULT_TEMPLATE_CATEGORIES}
+      initialMetadata={{
+        label: 'Template Categories',
+        fieldKey: 'templateCategory',
+        module: 'projects',
+      }}
+      allowMetadataEdit={false}
+      allowModuleSelection={false}
+      onSave={handleSaveCategories}
+    />
+  </>
   );
 };
 
