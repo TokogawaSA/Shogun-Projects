@@ -11,6 +11,6 @@ if [[ -z "${CRON_SECRET:-}" ]]; then
   exit 1
 fi
 
-curl -fsS -X POST "${DOMAIN%/}/api/v1/cron/recurring-tasks" \
+curl -fsS --connect-timeout 10 --max-time 60 -X POST "${DOMAIN%/}/api/v1/cron/recurring-tasks" \
   -H "Content-Type: application/json" \
   -H "X-Cron-Secret: ${CRON_SECRET}"

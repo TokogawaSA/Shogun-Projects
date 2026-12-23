@@ -25,6 +25,9 @@ export interface EntityLookupModalProps {
   onClose: () => void;
   targetModule: EntityModuleName;
   title?: string;
+  filterAccountId?: string | null;
+  filterAccountName?: string;
+  zIndexClass?: string;
   onSelect: (selected: { id: string; name: string; record?: any }) => void;
 }
 
@@ -33,6 +36,9 @@ export const EntityLookupModal: React.FC<EntityLookupModalProps> = ({
   onClose,
   targetModule,
   title,
+  filterAccountId = null,
+  filterAccountName,
+  zIndexClass = 'z-[60]',
   onSelect,
 }) => {
   const { formatCurrency } = useCurrency();
@@ -43,6 +49,13 @@ export const EntityLookupModal: React.FC<EntityLookupModalProps> = ({
   const [loading, setLoading] = useState<boolean>(true);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [segmentFilter, setSegmentFilter] = useState<'ALL' | CustomerSegment>('ALL');
+  const [restrictToAccount, setRestrictToAccount] = useState<boolean>(true);
+
+  useEffect(() => {
+    if (isOpen) {
+      setRestrictToAccount(true);
+    }
+  }, [isOpen, filterAccountId]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -99,8 +112,16 @@ export const EntityLookupModal: React.FC<EntityLookupModalProps> = ({
     }
   };
 
+  const accountScopedCount = useMemo(() => {
+    if (targetModule !== 'contacts' || !filterAccountId) return entities.length;
+    return entities.filter((item) => item.accountId === filterAccountId).length;
+  }, [entities, targetModule, filterAccountId]);
+
   const filteredEntities = useMemo(() => {
     let list = entities;
+    if (targetModule === 'contacts' && filterAccountId && restrictToAccount) {
+      list = list.filter((item) => item.accountId === filterAccountId);
+    }
     if (segmentFilter !== 'ALL') {
       list = list.filter((item) => getRecordSegment(item) === segmentFilter);
     }
@@ -113,13 +134,22 @@ export const EntityLookupModal: React.FC<EntityLookupModalProps> = ({
       const company = String(item.company || item.accountName || '').toLowerCase();
       return name.includes(q) || num.includes(q) || email.includes(q) || company.includes(q);
     });
-  }, [entities, searchQuery, segmentFilter, targetModule]);
+  }, [entities, searchQuery, segmentFilter, targetModule, filterAccountId, restrictToAccount]);
 
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn">
-      <div className="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+    <div
+      className={`fixed inset-0 ${zIndexClass} flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fadeIn`}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div
+        className="relative w-full max-w-xl bg-slate-900 border border-slate-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-900/90">
           <div className="flex items-center gap-2.5">
@@ -145,35 +175,64 @@ export const EntityLookupModal: React.FC<EntityLookupModalProps> = ({
         </div>
 
         {/* Search Bar & Segment Filter */}
-        <div className="p-4 border-b border-slate-800/80 bg-slate-950/40 flex flex-col sm:flex-row gap-2.5">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={`Search ${targetModule} by name, number, email...`}
-              autoFocus
-              className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
-            />
+        <div className="p-4 border-b border-slate-800/80 bg-slate-950/40 space-y-2.5">
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={`Search ${targetModule} by name, number, email...`}
+                autoFocus
+                className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-200 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+              />
+            </div>
+            <div className="flex items-center bg-slate-950 border border-slate-800 p-1 rounded-xl shrink-0">
+              {(['ALL', 'B2B', 'B2C'] as const).map((seg) => (
+                <button
+                  key={seg}
+                  type="button"
+                  onClick={() => setSegmentFilter(seg)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${segmentFilter === seg
+                      ? seg === 'B2C'
+                        ? 'bg-teal-600 text-white'
+                        : 'bg-indigo-600 text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                >
+                  {seg === 'ALL' ? 'All' : seg}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex items-center bg-slate-950 border border-slate-800 p-1 rounded-xl shrink-0">
-            {(['ALL', 'B2B', 'B2C'] as const).map((seg) => (
+
+          {targetModule === 'contacts' && filterAccountId && (
+            <div className="flex items-center gap-1.5 flex-wrap">
               <button
-                key={seg}
                 type="button"
-                onClick={() => setSegmentFilter(seg)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${segmentFilter === seg
-                    ? seg === 'B2C'
-                      ? 'bg-teal-600 text-white'
-                      : 'bg-indigo-600 text-white'
-                    : 'text-slate-400 hover:text-slate-200'
-                  }`}
+                onClick={() => setRestrictToAccount(true)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
+                  restrictToAccount
+                    ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/40'
+                    : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                }`}
               >
-                {seg === 'ALL' ? 'All' : seg}
+                {filterAccountName ? `${filterAccountName} Contacts` : 'Account Contacts'} ({accountScopedCount})
               </button>
-            ))}
-          </div>
+              <button
+                type="button"
+                onClick={() => setRestrictToAccount(false)}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
+                  !restrictToAccount
+                    ? 'bg-indigo-600/20 text-indigo-300 border-indigo-500/40'
+                    : 'bg-slate-950 text-slate-400 border-slate-800 hover:text-slate-200'
+                }`}
+              >
+                All Contacts ({entities.length})
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Results List */}

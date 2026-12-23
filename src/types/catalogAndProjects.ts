@@ -317,4 +317,6 @@ export interface Task {
   // CRM & Entity Relationship Linkage
   relatedEntityType?: 'project' | 'deal' | 'account' | 'contact' | null;
   relatedEntityId?: string | null;
+  accountId?: string | null;
+  contactId?: string | null;
 }

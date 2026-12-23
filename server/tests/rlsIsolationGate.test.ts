@@ -20,6 +20,7 @@ interface SeededTenantFixture {
   accountId: string;
   contactId: string;
   dealId: string;
+  crmDocumentId: string;
   projectId: string;
   taxInvoiceId: string;
   consentId: string;
@@ -88,6 +89,21 @@ async function seedTenantFixture(label: string): Promise<SeededTenantFixture> {
       },
     });
 
+    const crmDocument = await tx.crmDocument.create({
+      data: {
+        tenantId,
+        documentNumber: `DOC-${label}-${suffix}`,
+        title: `${label} Master Services Agreement`,
+        documentType: 'msa',
+        status: 'signed',
+        accountId: account.id,
+        dealId: deal.id,
+        storageMode: 'external',
+        fileUrl: 'https://docs.shogun.co.za/msa.pdf',
+        uploadedById: user.id,
+      },
+    });
+
     const project = await tx.project.create({
       data: {
         tenantId,
@@ -142,6 +158,7 @@ async function seedTenantFixture(label: string): Promise<SeededTenantFixture> {
       accountId: account.id,
       contactId: contact.id,
       dealId: deal.id,
+      crmDocumentId: crmDocument.id,
       projectId: project.id,
       taxInvoiceId: taxInvoice.id,
       systemAuditIds: [sysAudit1.id, sysAudit2.id],
@@ -217,6 +234,7 @@ describe('Phase 1 – Tamper-Evident Audit Trails & Cross-Tenant RLS Isolation G
       try {
         await withTenantTx(fixture.tenantId, async (tx) => {
           await tx.taxInvoice.deleteMany({ where: { id: fixture.taxInvoiceId } });
+          await tx.crmDocument.deleteMany({ where: { id: fixture.crmDocumentId } });
           await tx.project.deleteMany({ where: { id: fixture.projectId } });
           await tx.deal.deleteMany({ where: { id: fixture.dealId } });
           await tx.contact.deleteMany({ where: { id: fixture.contactId } });
@@ -241,6 +259,7 @@ describe('Phase 1 – Tamper-Evident Audit Trails & Cross-Tenant RLS Isolation G
         leakedAccount,
         leakedContact,
         leakedDeal,
+        leakedCrmDocument,
         leakedProject,
         leakedInvoice,
         leakedConsent,
@@ -250,6 +269,7 @@ describe('Phase 1 – Tamper-Evident Audit Trails & Cross-Tenant RLS Isolation G
         tx.account.findUnique({ where: { id: tenantA.accountId } }),
         tx.contact.findUnique({ where: { id: tenantA.contactId } }),
         tx.deal.findUnique({ where: { id: tenantA.dealId } }),
+        tx.crmDocument.findUnique({ where: { id: tenantA.crmDocumentId } }),
         tx.project.findUnique({ where: { id: tenantA.projectId } }),
         tx.taxInvoice.findUnique({ where: { id: tenantA.taxInvoiceId } }),
         tx.popiaConsentRecord.findUnique({ where: { id: tenantA.consentId } }),
@@ -260,6 +280,7 @@ describe('Phase 1 – Tamper-Evident Audit Trails & Cross-Tenant RLS Isolation G
       expect(leakedAccount).toBeNull();
       expect(leakedContact).toBeNull();
       expect(leakedDeal).toBeNull();
+      expect(leakedCrmDocument).toBeNull();
       expect(leakedProject).toBeNull();
       expect(leakedInvoice).toBeNull();
       expect(leakedConsent).toBeNull();
@@ -286,11 +307,15 @@ describe('Phase 1 – Tamper-Evident Audit Trails & Cross-Tenant RLS Isolation G
 
       // Confirm Tenant B can still read its own records under RLS
       const ownAccount = await tx.account.findUnique({ where: { id: tenantB.accountId } });
+      const ownCrmDocument = await tx.crmDocument.findUnique({
+        where: { id: tenantB.crmDocumentId },
+      });
       const ownInvoice = await tx.taxInvoice.findUnique({ where: { id: tenantB.taxInvoiceId } });
       const ownPopiaAudit = await tx.popiaAuditLog.findUnique({
         where: { id: tenantB.popiaAuditLogIds[0] },
       });
       expect(ownAccount?.id).toBe(tenantB.accountId);
+      expect(ownCrmDocument?.id).toBe(tenantB.crmDocumentId);
       expect(ownInvoice?.id).toBe(tenantB.taxInvoiceId);
       expect(ownPopiaAudit?.id).toBe(tenantB.popiaAuditLogIds[0]);
     });

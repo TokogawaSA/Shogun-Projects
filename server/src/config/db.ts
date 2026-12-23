@@ -1,5 +1,5 @@
 import { PrismaClient } from '@prisma/client';
-import { parseEnv } from './env.js';
+import { extractHostname, isInternalPrivateHost, parseEnv } from './env.js';
 
 export interface DatabaseSslConfig {
   rejectUnauthorized: boolean;
@@ -21,7 +21,13 @@ export interface DatabasePoolConfig {
 export function getDatabasePoolConfig(rawEnv: NodeJS.ProcessEnv = process.env): DatabasePoolConfig {
   const cfg = parseEnv(rawEnv);
   const isProd = cfg.NODE_ENV === 'production';
-  const requireSsl = isProd || cfg.DB_SSL;
+  const targetHost = cfg.DATABASE_URL ? extractHostname(cfg.DATABASE_URL) : cfg.DB_HOST;
+  const allowInsecureInternalVpc =
+    isProd &&
+    cfg.ALLOW_INSECURE_INTERNAL_VPC &&
+    rawEnv.DB_SSL === 'false' &&
+    isInternalPrivateHost(targetHost);
+  const requireSsl = allowInsecureInternalVpc ? false : isProd || cfg.DB_SSL;
 
   return {
     ssl: requireSsl ? { rejectUnauthorized: true } : false,

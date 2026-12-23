@@ -6,6 +6,8 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiClient } from '../../../services/api';
 import { ProductOrService, PriceBook } from '../../../types';
+import { CatalogCsvImportPayloadItem, DuplicateStrategy } from '../utils/catalogCsv';
+import type { BulkImportResult } from '../CatalogCsvImportModal';
 
 export interface CatalogStats {
   totalItems: number;
@@ -27,6 +29,10 @@ export interface UseCatalogReturn {
   deleteItem: (id: string) => Promise<void>;
   bulkUpdateStatus: (ids: string[], isActive: boolean) => Promise<void>;
   bulkDelete: (ids: string[]) => Promise<void>;
+  bulkImportItems: (
+    items: CatalogCsvImportPayloadItem[],
+    duplicateStrategy: DuplicateStrategy
+  ) => Promise<BulkImportResult>;
   createPriceBook: (pb: Omit<PriceBook, 'id' | 'createdAt' | 'updatedAt'>) => Promise<string>;
   updatePriceBook: (id: string, updates: Partial<PriceBook>) => Promise<void>;
   deletePriceBook: (id: string) => Promise<void>;
@@ -139,6 +145,21 @@ export function useCatalog(): UseCatalogReturn {
     setItems((prev) => prev.filter((item) => !ids.includes(item.id)));
   }, []);
 
+  const bulkImportItems = useCallback(
+    async (
+      importItems: CatalogCsvImportPayloadItem[],
+      duplicateStrategy: DuplicateStrategy
+    ): Promise<BulkImportResult> => {
+      const res = await apiClient.post<BulkImportResult>('/catalog/products/bulk-import', {
+        items: importItems,
+        duplicateStrategy,
+      });
+      await fetchCatalogData();
+      return res;
+    },
+    [fetchCatalogData]
+  );
+
   // Price Book Operations
   const createPriceBook = useCallback(
     async (pbData: Omit<PriceBook, 'id' | 'createdAt' | 'updatedAt'>): Promise<string> => {
@@ -191,6 +212,7 @@ export function useCatalog(): UseCatalogReturn {
     deleteItem,
     bulkUpdateStatus,
     bulkDelete,
+    bulkImportItems,
     createPriceBook,
     updatePriceBook,
     deletePriceBook,

@@ -77,6 +77,16 @@ export interface Task {
   tags?: string[];
   customFields?: Record<string, any>;
 
+  // CRM Linkage
+  accountId?: string | null;
+  account?: ProjectLinkedAccount | null;
+  contactId?: string | null;
+  contact?: TaskLinkedContact | null;
+  project?: {
+    id: string;
+    title: string;
+  } | null;
+
   createdAt?: string;
   updatedAt?: string;
 }
@@ -95,6 +105,38 @@ export interface Milestone {
   updatedAt?: string;
 }
 
+export interface ProjectLinkedAccount {
+  id: string;
+  accountName?: string;
+  name?: string;
+  accountNumber?: string;
+  industry?: string;
+  email?: string;
+  phone?: string;
+  primaryPhone?: string;
+}
+
+export interface TaskLinkedContact {
+  id: string;
+  firstName?: string;
+  lastName?: string;
+  contactNumber?: string;
+  email?: string;
+  jobTitle?: string;
+  accountId?: string | null;
+}
+
+export interface ProjectLinkedDeal {
+  id: string;
+  dealName?: string;
+  dealNumber?: string;
+  stage?: string;
+  amount?: number;
+  currency?: string;
+  accountId?: string;
+  closingDate?: string;
+}
+
 export interface ProjectWorkspaceMeta {
   id: string;
   title: string;
@@ -106,6 +148,12 @@ export interface ProjectWorkspaceMeta {
     email: string;
   };
   members?: string[];
+  accountId?: string | null;
+  account?: ProjectLinkedAccount | null;
+  dealId?: string | null;
+  deal?: ProjectLinkedDeal | null;
+  primaryContactId?: string | null;
+  primaryContact?: TaskLinkedContact | null;
   createdAt?: string;
   updatedAt?: string;
 }

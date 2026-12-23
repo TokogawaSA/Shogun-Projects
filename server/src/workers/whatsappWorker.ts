@@ -451,66 +451,68 @@ async function resolveInboundSenderContact(
   bsuid: string | null,
   expectedAccountId: string | null
 ) {
-  // 1. Try BSUID lookup via prior WhatsAppMessageLog
-  if (bsuid) {
-    const priorLog = await withPopiaRlsTx(tenantId, async (tx) => {
-      return tx.whatsAppMessageLog.findFirst({
-        where: {
-          tenantId: toTenantUuid(tenantId),
-          bsuid,
-          contactId: { not: null },
-        },
-        orderBy: { createdAt: 'desc' },
+  return withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+    // 1. Try BSUID lookup via prior WhatsAppMessageLog
+    if (bsuid) {
+      const priorLog = await withPopiaRlsTx(canonicalTenantId, async (popiaTx) => {
+        return popiaTx.whatsAppMessageLog.findFirst({
+          where: {
+            tenantId: toTenantUuid(canonicalTenantId),
+            bsuid,
+            contactId: { not: null },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
       });
-    });
 
-    if (priorLog?.contactId) {
-      const contact = await prisma.contact.findFirst({
+      if (priorLog?.contactId) {
+        const contact = await tx.contact.findFirst({
+          where: {
+            id: priorLog.contactId,
+            tenantId: canonicalTenantId,
+            ...(expectedAccountId ? { accountId: expectedAccountId } : {}),
+          },
+        });
+        if (contact) return contact;
+      }
+
+      // Fallback: inspect Contact.customFields.whatsappBsuid
+      const accountContacts = await tx.contact.findMany({
         where: {
-          id: priorLog.contactId,
-          tenantId,
+          tenantId: canonicalTenantId,
           ...(expectedAccountId ? { accountId: expectedAccountId } : {}),
         },
       });
-      if (contact) return contact;
+      const matchedByCustomField = accountContacts.find((c) => {
+        const cf = (c.customFields as Record<string, any>) || {};
+        return cf.whatsappBsuid === bsuid || cf.bsuid === bsuid;
+      });
+      if (matchedByCustomField) return matchedByCustomField;
     }
 
-    // Fallback: inspect Contact.customFields.whatsappBsuid
-    const accountContacts = await prisma.contact.findMany({
-      where: {
-        tenantId,
-        ...(expectedAccountId ? { accountId: expectedAccountId } : {}),
-      },
-    });
-    const matchedByCustomField = accountContacts.find((c) => {
-      const cf = (c.customFields as Record<string, any>) || {};
-      return cf.whatsappBsuid === bsuid || cf.bsuid === bsuid;
-    });
-    if (matchedByCustomField) return matchedByCustomField;
-  }
+    // 2. Try E.164 phone match against Contact.mobile / Contact.phone
+    if (normalizedPhone) {
+      const candidates = await tx.contact.findMany({
+        where: {
+          tenantId: canonicalTenantId,
+          ...(expectedAccountId ? { accountId: expectedAccountId } : {}),
+        },
+      });
 
-  // 2. Try E.164 phone match against Contact.mobile / Contact.phone
-  if (normalizedPhone) {
-    const candidates = await prisma.contact.findMany({
-      where: {
-        tenantId,
-        ...(expectedAccountId ? { accountId: expectedAccountId } : {}),
-      },
-    });
+      const match = candidates.find((c) => {
+        return (
+          normalizeToE164(c.mobile) === normalizedPhone ||
+          normalizeToE164(c.phone) === normalizedPhone
+        );
+      });
+      if (match) return match;
+    }
 
-    const match = candidates.find((c) => {
-      return (
-        normalizeToE164(c.mobile) === normalizedPhone ||
-        normalizeToE164(c.phone) === normalizedPhone
-      );
-    });
-    if (match) return match;
-  }
-
-  return null;
+    return null;
+  });
 }
 
-export function createWhatsAppWorker(): Worker<WhatsAppJobPayload> {
+export function createWhatsAppWorker(concurrency = 5): Worker<WhatsAppJobPayload> {
   const worker = new Worker<WhatsAppJobPayload>(
     QUEUE_NAMES.WHATSAPP,
     async (job: Job<WhatsAppJobPayload>) => {
@@ -531,7 +533,7 @@ export function createWhatsAppWorker(): Worker<WhatsAppJobPayload> {
     },
     {
       connection: getSharedWorkerBaseRedis(),
-      concurrency: 5,
+      concurrency,
     }
   );
 

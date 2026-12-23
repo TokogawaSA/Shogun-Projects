@@ -1,3 +1,4 @@
+import { withFetchTimeout } from '../../../infra/httpTimeout.js';
 import {
   decryptEcommerceCredentials,
   type WooCommerceCredentials,
@@ -280,14 +281,17 @@ export class WooCommerceAdapter implements EcommercePlatformAdapter {
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      const response = await this.fetchImpl(url, {
-        ...init,
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Basic ${basicToken}`,
-          ...(init?.headers || {}),
-        },
-      });
+      const response = await this.fetchImpl(
+        url,
+        withFetchTimeout({
+          ...init,
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Basic ${basicToken}`,
+            ...(init?.headers || {}),
+          },
+        })
+      );
 
       if (response.status === 429) {
         const retryAfterRaw = response.headers.get('retry-after');

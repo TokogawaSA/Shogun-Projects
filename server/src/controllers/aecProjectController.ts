@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
 import { calculateAvailableTeamCapacity, getIsoWeekBounds } from '../services/schedulingEngine.js';
 
 /**
@@ -126,7 +127,9 @@ export async function createDrawingSheet(req: Request, res: Response): Promise<v
 
   try {
     const tenantId = resolveTenantId(req);
-    const project = await prisma.project.findFirst({ where: { id: projectId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: projectId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ error: 'Project not found in active tenant.' });
       return;
@@ -181,7 +184,9 @@ export async function createRfi(req: Request, res: Response): Promise<void> {
 
   try {
     const tenantId = resolveTenantId(req);
-    const project = await prisma.project.findFirst({ where: { id: projectId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: projectId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ error: 'Project not found in active tenant.' });
       return;
@@ -298,7 +303,9 @@ export async function createSiteReport(req: Request, res: Response): Promise<voi
 
   try {
     const tenantId = resolveTenantId(req);
-    const project = await prisma.project.findFirst({ where: { id: projectId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: projectId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ error: 'Project not found in active tenant.' });
       return;

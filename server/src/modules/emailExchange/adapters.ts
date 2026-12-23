@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import nodemailer from 'nodemailer';
+import { withFetchTimeout } from '../../infra/httpTimeout.js';
 import type { EmailExchangeProvider } from './mxDiscoveryService.js';
 import type {
   EmailAccountCredentials,
@@ -87,9 +88,12 @@ export class GoogleGmailAdapter implements EmailExchangeAdapter {
       ? `https://gmail.googleapis.com/gmail/v1/users/me/history?startHistoryId=${encodeURIComponent(syncCursor)}&historyTypes=messageAdded`
       : 'https://gmail.googleapis.com/gmail/v1/users/me/messages?maxResults=25&labelIds=INBOX';
 
-    const res = await fetch(listUrl, {
-      headers: { Authorization: `Bearer ${creds.accessToken}` },
-    });
+    const res = await fetch(
+      listUrl,
+      withFetchTimeout({
+        headers: { Authorization: `Bearer ${creds.accessToken}` },
+      })
+    );
 
     if (!res.ok) {
       throw new Error(`Gmail API sync failed with HTTP ${res.status}`);
@@ -114,7 +118,7 @@ export class GoogleGmailAdapter implements EmailExchangeAdapter {
     for (const id of messageIds.slice(0, 25)) {
       const msgRes = await fetch(
         `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=full`,
-        { headers: { Authorization: `Bearer ${creds.accessToken}` } }
+        withFetchTimeout({ headers: { Authorization: `Bearer ${creds.accessToken}` } })
       );
       if (!msgRes.ok) continue;
       const msg = (await msgRes.json()) as any;
@@ -180,14 +184,17 @@ export class GoogleGmailAdapter implements EmailExchangeAdapter {
       .replace(/\//g, '_')
       .replace(/=+$/, '');
 
-    const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${creds.accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ raw }),
-    });
+    const res = await fetch(
+      'https://gmail.googleapis.com/gmail/v1/users/me/messages/send',
+      withFetchTimeout({
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${creds.accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ raw }),
+      })
+    );
 
     if (!res.ok) {
       throw new Error(`Gmail API send failed with HTTP ${res.status}`);
@@ -223,9 +230,12 @@ export class MicrosoftGraphAdapter implements EmailExchangeAdapter {
         ? syncCursor
         : 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$top=25&$select=id,internetMessageId,internetMessageHeaders,subject,from,toRecipients,ccRecipients,bodyPreview,body,receivedDateTime';
 
-    const res = await fetch(url, {
-      headers: { Authorization: `Bearer ${creds.accessToken}` },
-    });
+    const res = await fetch(
+      url,
+      withFetchTimeout({
+        headers: { Authorization: `Bearer ${creds.accessToken}` },
+      })
+    );
 
     if (!res.ok) {
       throw new Error(`Microsoft Graph delta sync failed with HTTP ${res.status}`);
@@ -283,28 +293,31 @@ export class MicrosoftGraphAdapter implements EmailExchangeAdapter {
       internetMessageHeaders.push({ name: 'References', value: message.references.join(' ') });
     }
 
-    const res = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${creds.accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        message: {
-          subject: message.subject,
-          body: {
-            contentType: message.bodyHtml ? 'HTML' : 'Text',
-            content: message.bodyHtml || message.bodyText,
-          },
-          toRecipients: message.toAddresses.map((address) => ({ emailAddress: { address } })),
-          ccRecipients: (message.ccAddresses || []).map((address) => ({
-            emailAddress: { address },
-          })),
-          ...(internetMessageHeaders.length > 0 ? { internetMessageHeaders } : {}),
+    const res = await fetch(
+      'https://graph.microsoft.com/v1.0/me/sendMail',
+      withFetchTimeout({
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${creds.accessToken}`,
+          'Content-Type': 'application/json',
         },
-        saveToSentItems: true,
-      }),
-    });
+        body: JSON.stringify({
+          message: {
+            subject: message.subject,
+            body: {
+              contentType: message.bodyHtml ? 'HTML' : 'Text',
+              content: message.bodyHtml || message.bodyText,
+            },
+            toRecipients: message.toAddresses.map((address) => ({ emailAddress: { address } })),
+            ccRecipients: (message.ccAddresses || []).map((address) => ({
+              emailAddress: { address },
+            })),
+            ...(internetMessageHeaders.length > 0 ? { internetMessageHeaders } : {}),
+          },
+          saveToSentItems: true,
+        }),
+      })
+    );
 
     if (!res.ok) {
       throw new Error(`Microsoft Graph sendMail failed with HTTP ${res.status}`);
@@ -334,14 +347,14 @@ export class MicrosoftGraphAdapter implements EmailExchangeAdapter {
     if (creds.subscriptionId) {
       const patchRes = await fetch(
         `https://graph.microsoft.com/v1.0/subscriptions/${encodeURIComponent(creds.subscriptionId)}`,
-        {
+        withFetchTimeout({
           method: 'PATCH',
           headers: {
             Authorization: `Bearer ${creds.accessToken}`,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({ expirationDateTime }),
-        }
+        })
       );
 
       if (patchRes.ok) {
@@ -349,20 +362,23 @@ export class MicrosoftGraphAdapter implements EmailExchangeAdapter {
       }
     }
 
-    const createRes = await fetch('https://graph.microsoft.com/v1.0/subscriptions', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${creds.accessToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        changeType: 'created',
-        notificationUrl,
-        resource: "me/mailFolders('Inbox')/messages",
-        expirationDateTime,
-        clientState: 'shogun-msgraph-sync',
-      }),
-    });
+    const createRes = await fetch(
+      'https://graph.microsoft.com/v1.0/subscriptions',
+      withFetchTimeout({
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${creds.accessToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          changeType: 'created',
+          notificationUrl,
+          resource: "me/mailFolders('Inbox')/messages",
+          expirationDateTime,
+          clientState: 'shogun-msgraph-sync',
+        }),
+      })
+    );
 
     if (!createRes.ok) {
       throw new Error(`Microsoft Graph subscription renewal failed with HTTP ${createRes.status}`);

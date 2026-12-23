@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
 import { PUBLIC_USER_SELECT } from '../infra/publicSelections.js';
 import {
   calculateAvailableTeamCapacity,
@@ -103,17 +104,19 @@ export async function getCriticalPath(req: Request, res: Response): Promise<void
     const { projectId } = req.params;
     const tenantId = getTenantId(req);
 
-    const [project, tasks] = await Promise.all([
-      prisma.project.findFirst({
-        where: { id: projectId, tenantId },
-        select: { id: true, calendarId: true, createdAt: true },
-      }),
-      prisma.task.findMany({
-        where: { projectId, tenantId },
-        include: { milestone: true },
-        orderBy: { createdAt: 'asc' },
-      }),
-    ]);
+    const [project, tasks] = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      Promise.all([
+        tx.project.findFirst({
+          where: { id: projectId, tenantId: canonicalTenantId },
+          select: { id: true, calendarId: true, createdAt: true },
+        }),
+        tx.task.findMany({
+          where: { projectId, tenantId: canonicalTenantId },
+          include: { milestone: true },
+          orderBy: { createdAt: 'asc' },
+        }),
+      ])
+    );
 
     const cpm = await computeProjectCpm(
       tasks.map((t) => {
@@ -421,7 +424,9 @@ export async function generateInvoice(req: Request, res: Response): Promise<void
     const tenantId = getTenantId(req);
     const { projectId, invoiceNumber, dueDate, lineItems, subtotal, taxTotal, totalAmount, notes } = req.body;
 
-    const project = await prisma.project.findFirst({ where: { id: projectId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: projectId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ success: false, error: 'Project not found in active tenant.' });
       return;
@@ -503,7 +508,9 @@ export async function createDocument(req: Request, res: Response): Promise<void>
     const tenantId = getTenantId(req);
     const { projectId, fileName, fileUrl, fileCategory, fileSize, version, uploadedById } = req.body;
 
-    const project = await prisma.project.findFirst({ where: { id: projectId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: projectId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ success: false, error: 'Project not found in active tenant.' });
       return;
@@ -587,7 +594,9 @@ export async function upsertWikiPage(req: Request, res: Response): Promise<void>
       });
       res.json({ success: true, data: updated });
     } else {
-      const project = await prisma.project.findFirst({ where: { id: projectId, tenantId } });
+      const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: projectId, tenantId: canonicalTenantId } })
+    );
       if (!project) {
         res.status(404).json({ success: false, error: 'Project not found in active tenant.' });
         return;
@@ -619,15 +628,17 @@ export async function getClientPortalData(req: Request, res: Response): Promise<
     const { projectId } = req.params;
     const tenantId = getTenantId(req);
 
-    const project = await prisma.project.findFirst({
-      where: { id: projectId, tenantId },
-      include: {
-        milestones: true,
-        deliverables: true,
-        changeRequests: true,
-        account: true,
-      },
-    });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({
+        where: { id: projectId, tenantId: canonicalTenantId },
+        include: {
+          milestones: true,
+          deliverables: true,
+          changeRequests: true,
+          account: true,
+        },
+      })
+    );
 
     if (!project) {
       res.status(404).json({ success: false, error: 'Project not found in active tenant.' });
@@ -648,7 +659,9 @@ export async function createChangeRequest(req: Request, res: Response): Promise<
     const tenantId = getTenantId(req);
     const { projectId, title, description, costImpact, scheduleDaysImpact, clientNotes } = req.body;
 
-    const project = await prisma.project.findFirst({ where: { id: projectId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: projectId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ success: false, error: 'Project not found in active tenant.' });
       return;
@@ -766,26 +779,30 @@ export async function getDashboardSummary(req: Request, res: Response): Promise<
       totalAccounts,
       openDeals,
       recentTasks,
-    ] = await Promise.all([
-      prisma.project.count({ where: { tenantId } }),
-      prisma.task.count({ where: { tenantId, status: { not: 'done' } } }),
-      prisma.task.count({ where: { tenantId, status: 'done' } }),
-      prisma.account.count({ where: { tenantId } }),
-      prisma.deal.count({ where: { tenantId, stage: { notIn: ['Closed Lost', 'closed_lost'] } } }),
-      prisma.task.findMany({
-        where: { tenantId },
-        select: {
-          id: true,
-          title: true,
-          status: true,
-          priority: true,
-          updatedAt: true,
-          project: { select: { id: true, title: true } },
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: 6,
-      }),
-    ]);
+    ] = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      Promise.all([
+        tx.project.count({ where: { tenantId: canonicalTenantId } }),
+        tx.task.count({ where: { tenantId: canonicalTenantId, status: { not: 'done' } } }),
+        tx.task.count({ where: { tenantId: canonicalTenantId, status: 'done' } }),
+        tx.account.count({ where: { tenantId: canonicalTenantId } }),
+        tx.deal.count({
+          where: { tenantId: canonicalTenantId, stage: { notIn: ['Closed Lost', 'closed_lost'] } },
+        }),
+        tx.task.findMany({
+          where: { tenantId: canonicalTenantId },
+          select: {
+            id: true,
+            title: true,
+            status: true,
+            priority: true,
+            updatedAt: true,
+            project: { select: { id: true, title: true } },
+          },
+          orderBy: { updatedAt: 'desc' },
+          take: 6,
+        }),
+      ])
+    );
 
     res.json({
       activeProjects,

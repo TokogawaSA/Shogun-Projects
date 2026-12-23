@@ -12,7 +12,10 @@ import {
 } from './ecommerceSyncWorker.js';
 import { createEmailSyncWorker } from './emailSyncWorker.js';
 import { createWhatsAppWorker } from './whatsappWorker.js';
-import { disconnectRedis } from '../config/redis.js';
+
+export interface StartWorkersOptions {
+  concurrency?: number;
+}
 
 export interface RunningWorkers {
   workflowWorker: Worker;
@@ -31,26 +34,29 @@ export interface RunningWorkers {
 let activeWorkers: RunningWorkers | null = null;
 
 /**
- * Initialize and start all background BullMQ workers
+ * Initialize and start all background BullMQ workers with bounded concurrency
  */
-export function startWorkers(): RunningWorkers {
+export function startWorkers(options: StartWorkersOptions = {}): RunningWorkers {
   if (activeWorkers) {
     return activeWorkers;
   }
 
-  console.log('🚀 [BullMQ Workers] Initializing background queue consumers...');
+  const maxConcurrency = Math.max(1, options.concurrency ?? 2);
+  console.log(
+    `🚀 [BullMQ Workers] Initializing background queue consumers (max concurrency=${maxConcurrency})...`
+  );
 
-  const workflowWorker = createWorkflowWorker();
-  const healthCheckWorker = createHealthCheckWorker();
-  const emailWorker = createEmailWorker();
-  const socialWorker = createSocialAnalysisWorker();
-  const popiaRetentionWorker = createPopiaRetentionWorker();
-  const bbbeeExpiryWorker = createBbbeeExpiryWorker();
-  const accountingSyncWorker = createAccountingSyncWorker();
-  const ecommerceSyncWorker = createEcommerceSyncWorker();
-  const ecommerceReconcileWorker = createEcommerceReconcileWorker();
-  const emailSyncWorker = createEmailSyncWorker();
-  const whatsappWorker = createWhatsAppWorker();
+  const workflowWorker = createWorkflowWorker(maxConcurrency);
+  const healthCheckWorker = createHealthCheckWorker(Math.min(2, maxConcurrency));
+  const emailWorker = createEmailWorker(maxConcurrency);
+  const socialWorker = createSocialAnalysisWorker(maxConcurrency);
+  const popiaRetentionWorker = createPopiaRetentionWorker(1);
+  const bbbeeExpiryWorker = createBbbeeExpiryWorker(1);
+  const accountingSyncWorker = createAccountingSyncWorker(Math.min(2, maxConcurrency));
+  const ecommerceSyncWorker = createEcommerceSyncWorker(maxConcurrency);
+  const ecommerceReconcileWorker = createEcommerceReconcileWorker(1);
+  const emailSyncWorker = createEmailSyncWorker(maxConcurrency);
+  const whatsappWorker = createWhatsAppWorker(maxConcurrency);
 
   activeWorkers = {
     workflowWorker,
@@ -71,29 +77,21 @@ export function startWorkers(): RunningWorkers {
 }
 
 /**
- * Gracefully close all workers and release Redis connections
+ * Pause and gracefully close all active BullMQ workers
  */
 export async function stopWorkers(): Promise<void> {
   if (!activeWorkers) {
     return;
   }
 
-  console.log('🛑 [BullMQ Workers] Gracefully closing worker instances...');
-  await Promise.allSettled([
-    activeWorkers.workflowWorker.close(),
-    activeWorkers.healthCheckWorker.close(),
-    activeWorkers.emailWorker.close(),
-    activeWorkers.socialWorker.close(),
-    activeWorkers.popiaRetentionWorker.close(),
-    activeWorkers.bbbeeExpiryWorker.close(),
-    activeWorkers.accountingSyncWorker.close(),
-    activeWorkers.ecommerceSyncWorker.close(),
-    activeWorkers.ecommerceReconcileWorker.close(),
-    activeWorkers.emailSyncWorker.close(),
-    activeWorkers.whatsappWorker.close(),
-  ]);
-
+  const workers = Object.values(activeWorkers);
   activeWorkers = null;
+
+  console.log('🛑 [BullMQ Workers] Pausing and closing worker instances...');
+  // Pause first so workers stop fetching new jobs while in-flight jobs drain
+  await Promise.allSettled(workers.map((worker) => worker.pause(true)));
+  await Promise.allSettled(workers.map((worker) => worker.close()));
+
   console.log('✅ [BullMQ Workers] Worker connections terminated cleanly.');
 }
 

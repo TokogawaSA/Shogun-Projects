@@ -1080,7 +1080,7 @@ export const PublicWebFormPage: React.FC = () => {
                 <Layers className="w-4 h-4 text-white" />
               </div>
               <span className="text-xs font-bold font-mono tracking-wider text-slate-300 uppercase">
-                Shogun Operations Network
+                NU-SUITE Operations Network
               </span>
             </>
           )}

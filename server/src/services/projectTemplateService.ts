@@ -1,6 +1,7 @@
 import { prisma } from '../config/db.js';
 import { getTenantCurrency } from '../utils/tenantConfig.js';
 import { nextAutoNumber } from './customizationService.js';
+import { syncDealLinkOnProjectChange } from './dealService.js';
 
 export interface ProjectTemplateMilestoneInput {
   id: string;
@@ -417,6 +418,14 @@ export async function instantiateProjectTemplate(
         portfolioId: options.portfolioId || null,
       },
     });
+
+    if (options.dealId) {
+      await syncDealLinkOnProjectChange(tx, tenantId, {
+        projectId: project.id,
+        previousDealId: null,
+        nextDealId: options.dealId,
+      });
+    }
 
     const budget = template.defaultBudget || {};
     await tx.projectBudget.create({

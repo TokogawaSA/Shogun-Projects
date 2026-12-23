@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { withTenantTx } from '../../utils/tenantTx.js';
+import { withFetchTimeout } from '../../infra/httpTimeout.js';
 import { bankersRound, calculateSaVat, type SaTaxMode } from '../../services/saTaxService.js';
 import { decryptAccountingCredentials } from './accountingCrypto.js';
 import {
@@ -98,11 +99,14 @@ export class SageSouthAfricaAdapter implements AccountingAdapter {
     const url = this.buildAuthenticatedUrl(endpointPath, creds, extraQuery);
     const headers = this.buildAuthHeaders(creds);
 
-    const response = await this.fetchFn(url, {
-      method,
-      headers,
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    const response = await this.fetchFn(
+      url,
+      withFetchTimeout({
+        method,
+        headers,
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+    );
 
     if (!response.ok) {
       const errText = await response.text().catch(() => '');

@@ -2,6 +2,7 @@ import { Worker, Job } from 'bullmq';
 import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { QUEUE_NAMES } from '../queues/index.js';
 import { withTenantTx } from '../utils/tenantTx.js';
+import { logError, logWarn } from '../infra/logger.js';
 import { broadcastToTenant } from '../socket.js';
 import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 import {
@@ -285,7 +286,7 @@ export async function processInboundSocialInteraction(
 // 3. BULLMQ WORKER INSTANCE
 // ============================================================================
 
-export function createSocialAnalysisWorker(): Worker {
+export function createSocialAnalysisWorker(concurrency = 5): Worker {
   console.log('📡 [SocialWorker] Initializing BullMQ socialAnalysisWorker...');
 
   const worker = new Worker(
@@ -296,7 +297,7 @@ export function createSocialAnalysisWorker(): Worker {
     },
     {
       connection: getSharedWorkerBaseRedis(),
-      concurrency: 5,
+      concurrency,
     }
   );
 
@@ -305,7 +306,11 @@ export function createSocialAnalysisWorker(): Worker {
   });
 
   worker.on('failed', (job, err) => {
-    console.error(`❌ [SocialWorker] Job ${job?.id} failed:`, err.message);
+    logError('SocialWorker', `Job ${job?.id} failed`, { jobId: job?.id, error: err?.message });
+  });
+
+  worker.on('error', (err) => {
+    logWarn('SocialWorker', 'Worker Redis connection issue', { error: err?.message });
   });
 
   return worker;

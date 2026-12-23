@@ -31,6 +31,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Radio,
+  Palette,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -103,6 +104,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
     color: 'text-purple-400',
     items: [
       { to: '/settings/system/company', label: 'Company Branding', icon: Building },
+      { to: '/settings/system/appearance', label: 'Appearance & Theme', icon: Palette, badge: 'Theme' },
       { to: '/settings/system/fiscal', label: 'Currency & Fiscal', icon: Coins },
       { to: '/settings/system/audit', label: 'Audit Trail Logs', icon: History },
       { to: '/settings/system/popia', label: 'POPIA Governance', icon: Shield, badge: 'POPIA' },

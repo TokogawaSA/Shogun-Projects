@@ -4,13 +4,14 @@ import { createAdapter } from '@socket.io/redis-adapter';
 import jwt from 'jsonwebtoken';
 import { withTenantTx } from './utils/tenantTx.js';
 import { createRedisConnection } from './config/redis.js';
+import { createCorsOptionsDelegate } from './config/cors.js';
+import { assertStrongProductionSecret } from './config/env.js';
 import { AuthUserClaims, EXTERNAL_CLIENT_ROLE } from './types/auth.js';
 
-if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
-  throw new Error('[FATAL SECURITY EXCEPTION] JWT_SECRET must be explicitly defined in environment variables for production execution.');
-}
+const JWT_SECRET_PLACEHOLDER = 'super_secret_jwt_key_change_in_production_32chars_min';
+assertStrongProductionSecret('JWT_SECRET', process.env.JWT_SECRET, [JWT_SECRET_PLACEHOLDER]);
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production_32chars_min';
+const JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET_PLACEHOLDER;
 
 export interface AuthenticatedSocket extends Socket {
   user?: AuthUserClaims;
@@ -28,32 +29,8 @@ export function initSocketServer(httpServer: HttpServer): SocketIOServer {
 
   console.log('⚡ [Socket.io Gateway] Initializing Real-Time WebSocket Server...');
 
-  const rawOrigins = [
-    ...(process.env.CORS_ORIGIN ? process.env.CORS_ORIGIN.split(',') : []),
-    ...(process.env.CLIENT_ORIGIN ? process.env.CLIENT_ORIGIN.split(',') : []),
-  ].map((o) => o.trim()).filter(Boolean);
-
-  const isProd = process.env.NODE_ENV === 'production';
-  const defaultDevOrigins = ['http://localhost:3000', 'http://localhost:5173', 'http://127.0.0.1:3000', 'http://127.0.0.1:5173'];
-  const allowedOrigins = isProd
-    ? rawOrigins
-    : Array.from(new Set([...rawOrigins, ...defaultDevOrigins]));
-
   io = new SocketIOServer(httpServer, {
-    cors: {
-      origin: (origin, callback) => {
-        if (
-          !origin ||
-          allowedOrigins.includes(origin) ||
-          (!isProd && (origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')))
-        ) {
-          callback(null, true);
-        } else {
-          callback(new Error('WebSocket CORS rejected'));
-        }
-      },
-      credentials: true,
-    },
+    cors: createCorsOptionsDelegate(process.env),
     transports: ['websocket', 'polling'],
   });
 

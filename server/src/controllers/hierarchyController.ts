@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
 
 // Default ClickApps configuration
 const DEFAULT_CLICK_APPS = {
@@ -29,21 +30,23 @@ export async function getHierarchyTree(req: Request, res: Response): Promise<voi
     const tenantId = req.user!.tenantId;
 
     // Fetch all projects (which act as primary spaces or have spaces)
-    const projects = await prisma.project.findMany({
-      where: { tenantId },
-      include: {
-        milestones: true,
-        tasks: {
-          select: {
-            id: true,
-            status: true,
-            parentTaskId: true,
-            milestoneId: true,
+    const projects = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findMany({
+        where: { tenantId: canonicalTenantId },
+        include: {
+          milestones: true,
+          tasks: {
+            select: {
+              id: true,
+              status: true,
+              parentTaskId: true,
+              milestoneId: true,
+            },
           },
         },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+        orderBy: { createdAt: 'desc' },
+      })
+    );
 
     // Build hierarchy representation bridging Projects -> Spaces -> Folders/Milestones -> Lists
     const spaces = projects.map((p) => {
@@ -152,15 +155,17 @@ export async function createSpace(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const newProject = await prisma.project.create({
-      data: {
-        tenantId,
-        title: name.trim(),
-        description: description || '',
-        ownerId: userId,
-        members: [userId],
-      },
-    });
+    const newProject = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.create({
+        data: {
+          tenantId: canonicalTenantId,
+          title: name.trim(),
+          description: description || '',
+          ownerId: userId,
+          members: [userId],
+        },
+      })
+    );
 
     res.status(201).json({
       id: newProject.id,
@@ -209,7 +214,9 @@ export async function createFolder(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const project = await prisma.project.findFirst({ where: { id: spaceId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: spaceId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ error: 'Associated space not found in active tenant.' });
       return;
@@ -324,7 +331,9 @@ export async function createList(req: Request, res: Response): Promise<void> {
       return;
     }
 
-    const project = await prisma.project.findFirst({ where: { id: spaceId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: spaceId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ error: 'Associated space not found in active tenant.' });
       return;

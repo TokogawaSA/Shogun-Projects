@@ -1,4 +1,5 @@
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
 import { executeWorkflow, dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 import {
   findMatchingRoutingRule,
@@ -167,53 +168,56 @@ export async function routeFormSubmission(
 
         let targetAccountId = resolvedPayload.accountId || submissionData.accountId;
         if (!targetAccountId) {
-          const firstAccount = await prisma.account.findFirst({
-            where: { tenantId },
-            select: { id: true },
-          }).catch(() => null);
+          targetAccountId = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+            const firstAccount = await tx.account.findFirst({
+              where: { tenantId: canonicalTenantId },
+              select: { id: true },
+            });
 
-          if (firstAccount) {
-            targetAccountId = firstAccount.id;
-          } else {
-            const newAcc = await prisma.account.create({
+            if (firstAccount) {
+              return firstAccount.id;
+            }
+            const newAcc = await tx.account.create({
               data: {
-                tenantId,
+                tenantId: canonicalTenantId,
                 accountNumber: `ACC-${Date.now().toString().slice(-4)}`,
                 accountName: submissionData.company_name || submissionData.client_name || 'Inbound Prospect',
                 assignedUserId: fallbackUserId,
                 createdById: fallbackUserId,
               },
-            }).catch(() => null);
-            targetAccountId = newAcc?.id || 'acc-default';
-          }
+            });
+            return newAcc.id;
+          }).catch(() => 'acc-default');
         }
 
-        const createdDeal = await prisma.deal.create({
-          data: {
-            tenantId,
-            accountId: targetAccountId,
-            dealNumber,
-            dealName,
-            amount,
-            currency: resolvedPayload.currency || 'ZAR',
-            stage: resolvedPayload.stage || routeAction.defaultStatus || 'prospecting',
-            probability: parseOptionalFloat(resolvedPayload.probability) ?? 25,
-            dealType: resolvedPayload.dealType || 'new_business',
-            leadSource: 'web_form',
-            closingDate: parseOptionalDate(resolvedPayload.closingDate) || new Date(Date.now() + 30 * 86400000),
-            description:
-              resolvedPayload.description ||
-              submissionData.project_scope ||
-              `Generated from web form: ${form.title}`,
-            assignedUserId: routeAction.autoAssignUserId || fallbackUserId,
-            createdById: fallbackUserId,
-            customFields: {
-              ...submissionData,
-              ...mappedCustomFields,
-              _sourceFormId: form.id,
+        const createdDeal = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+          tx.deal.create({
+            data: {
+              tenantId: canonicalTenantId,
+              accountId: targetAccountId,
+              dealNumber,
+              dealName,
+              amount,
+              currency: resolvedPayload.currency || 'ZAR',
+              stage: resolvedPayload.stage || routeAction.defaultStatus || 'prospecting',
+              probability: parseOptionalFloat(resolvedPayload.probability) ?? 25,
+              dealType: resolvedPayload.dealType || 'new_business',
+              leadSource: 'web_form',
+              closingDate: parseOptionalDate(resolvedPayload.closingDate) || new Date(Date.now() + 30 * 86400000),
+              description:
+                resolvedPayload.description ||
+                submissionData.project_scope ||
+                `Generated from web form: ${form.title}`,
+              assignedUserId: routeAction.autoAssignUserId || fallbackUserId,
+              createdById: fallbackUserId,
+              customFields: {
+                ...submissionData,
+                ...mappedCustomFields,
+                _sourceFormId: form.id,
+              },
             },
-          },
-        }).catch((err) => {
+          })
+        ).catch((err) => {
           console.warn('[FormRouting] DB deal create fallback notice:', err.message);
           return {
             id: `deal_sim_${Date.now()}`,
@@ -233,15 +237,17 @@ export async function routeFormSubmission(
             resolveFormMergeTags((routeAction as any).secondaryProjectName || '', submissionData) ||
             `Delivery: ${dealName}`;
 
-          const secondaryPrj = await prisma.project.create({
-            data: {
-              tenantId,
-              title: prjTitle,
-              description: `Auto-provisioned project workspace from deal ${createdDeal.id}`,
-              ownerId: fallbackUserId,
-              dealId: createdDeal.id,
-            },
-          }).catch(() => ({ id: `prj_sec_${Date.now()}`, title: prjTitle }));
+          const secondaryPrj = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+            tx.project.create({
+              data: {
+                tenantId: canonicalTenantId,
+                title: prjTitle,
+                description: `Auto-provisioned project workspace from deal ${createdDeal.id}`,
+                ownerId: fallbackUserId,
+                dealId: createdDeal.id,
+              },
+            })
+          ).catch(() => ({ id: `prj_sec_${Date.now()}`, title: prjTitle }));
 
           createdEntityIds.push({
             module: 'projects',
@@ -258,19 +264,21 @@ export async function routeFormSubmission(
           submissionData.project_title ||
           `${submissionData.client_name || 'Client'} - ${submissionData.service_requested || form.title}`;
 
-        const createdPrj = await prisma.project.create({
-          data: {
-            tenantId,
-            title: prjTitle,
-            code: resolvedPayload.code || null,
-            description:
-              resolvedPayload.description ||
-              submissionData.project_scope ||
-              submissionData.message ||
-              `Inquiry submitted via web form: ${form.title}`,
-            ownerId: routeAction.autoAssignUserId || fallbackUserId,
-          },
-        }).catch((err) => {
+        const createdPrj = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+          tx.project.create({
+            data: {
+              tenantId: canonicalTenantId,
+              title: prjTitle,
+              code: resolvedPayload.code || null,
+              description:
+                resolvedPayload.description ||
+                submissionData.project_scope ||
+                submissionData.message ||
+                `Inquiry submitted via web form: ${form.title}`,
+              ownerId: routeAction.autoAssignUserId || fallbackUserId,
+            },
+          })
+        ).catch((err) => {
           console.warn('[FormRouting] DB project create fallback notice:', err.message);
           return {
             id: `prj_sim_${Date.now()}`,
@@ -287,10 +295,12 @@ export async function routeFormSubmission(
       }
 
       case 'tasks': {
-        const firstProject = await prisma.project.findFirst({
-          where: { tenantId },
-          select: { id: true },
-        }).catch(() => null);
+        const firstProject = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+          tx.project.findFirst({
+            where: { tenantId: canonicalTenantId },
+            select: { id: true },
+          })
+        ).catch(() => null);
 
         const targetProjectId = resolvedPayload.projectId || firstProject?.id || 'prj-default';
         const taskTitle =
@@ -341,39 +351,41 @@ export async function routeFormSubmission(
           submissionData.client_name ||
           'Inbound Account';
 
-        const createdAccount = await prisma.account.create({
-          data: {
-            tenantId,
-            accountNumber,
-            accountName,
-            domain: resolvedPayload.domain || null,
-            primaryPhone: resolvedPayload.primaryPhone || submissionData.phone_za || submissionData.phone || null,
-            secondaryPhone: resolvedPayload.secondaryPhone || null,
-            email: resolvedPayload.email || submissionData.email || null,
-            website: resolvedPayload.website || null,
-            industry: resolvedPayload.industry || 'Other',
-            accountType: resolvedPayload.accountType || 'prospect',
-            rating: resolvedPayload.rating || 'warm',
-            annualRevenue: parseOptionalFloat(resolvedPayload.annualRevenue),
-            billingStreet: resolvedPayload.billingStreet || null,
-            billingCity: resolvedPayload.billingCity || null,
-            billingState: resolvedPayload.billingState || null,
-            billingPostalCode: resolvedPayload.billingPostalCode || null,
-            billingCountry: resolvedPayload.billingCountry || null,
-            description:
-              resolvedPayload.description ||
-              submissionData.project_scope ||
-              `Onboarded via web form: ${form.title}`,
-            assignedUserId: routeAction.autoAssignUserId || fallbackUserId,
-            createdById: fallbackUserId,
-            customFields: {
-              ...submissionData,
-              ...mappedCustomFields,
-              _sourceFormId: form.id,
-              _sourceFormTitle: form.title,
+        const createdAccount = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+          tx.account.create({
+            data: {
+              tenantId: canonicalTenantId,
+              accountNumber,
+              accountName,
+              domain: resolvedPayload.domain || null,
+              primaryPhone: resolvedPayload.primaryPhone || submissionData.phone_za || submissionData.phone || null,
+              secondaryPhone: resolvedPayload.secondaryPhone || null,
+              email: resolvedPayload.email || submissionData.email || null,
+              website: resolvedPayload.website || null,
+              industry: resolvedPayload.industry || 'Other',
+              accountType: resolvedPayload.accountType || 'prospect',
+              rating: resolvedPayload.rating || 'warm',
+              annualRevenue: parseOptionalFloat(resolvedPayload.annualRevenue),
+              billingStreet: resolvedPayload.billingStreet || null,
+              billingCity: resolvedPayload.billingCity || null,
+              billingState: resolvedPayload.billingState || null,
+              billingPostalCode: resolvedPayload.billingPostalCode || null,
+              billingCountry: resolvedPayload.billingCountry || null,
+              description:
+                resolvedPayload.description ||
+                submissionData.project_scope ||
+                `Onboarded via web form: ${form.title}`,
+              assignedUserId: routeAction.autoAssignUserId || fallbackUserId,
+              createdById: fallbackUserId,
+              customFields: {
+                ...submissionData,
+                ...mappedCustomFields,
+                _sourceFormId: form.id,
+                _sourceFormTitle: form.title,
+              },
             },
-          },
-        }).catch((err) => {
+          })
+        ).catch((err) => {
           console.warn('[FormRouting] DB account create fallback notice:', err.message);
           return {
             id: `acc_sim_${Date.now()}`,
@@ -394,10 +406,12 @@ export async function routeFormSubmission(
         const contactNumber = await nextAutoNumber(tenantId, 'contacts', 'CON-');
         let targetAccountId = resolvedPayload.accountId || submissionData.accountId;
         if (!targetAccountId) {
-          const firstAccount = await prisma.account.findFirst({
-            where: { tenantId },
-            select: { id: true },
-          }).catch(() => null);
+          const firstAccount = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+            tx.account.findFirst({
+              where: { tenantId: canonicalTenantId },
+              select: { id: true },
+            })
+          ).catch(() => null);
           targetAccountId = firstAccount?.id || 'acc-default';
         }
 
@@ -408,38 +422,40 @@ export async function routeFormSubmission(
           submissionData.name ||
           'Web Contact';
 
-        const createdContact = await prisma.contact.create({
-          data: {
-            tenantId,
-            contactNumber,
-            accountId: targetAccountId,
-            salutation: resolvedPayload.salutation || null,
-            firstName,
-            lastName: resolvedPayload.lastName || submissionData.last_name || '',
-            email: resolvedPayload.email || submissionData.email || 'unknown@example.com',
-            secondaryEmail: resolvedPayload.secondaryEmail || null,
-            phone: resolvedPayload.phone || submissionData.phone_za || submissionData.phone || null,
-            mobile: resolvedPayload.mobile || null,
-            jobTitle: resolvedPayload.jobTitle || null,
-            department: resolvedPayload.department || null,
-            mailingStreet: resolvedPayload.mailingStreet || null,
-            mailingCity: resolvedPayload.mailingCity || null,
-            mailingState: resolvedPayload.mailingState || null,
-            mailingPostalCode: resolvedPayload.mailingPostalCode || null,
-            mailingCountry: resolvedPayload.mailingCountry || null,
-            description:
-              resolvedPayload.description ||
-              `Submitted via web form: ${form.title}`,
-            assignedUserId: routeAction.autoAssignUserId || fallbackUserId,
-            createdById: fallbackUserId,
-            customFields: {
-              ...submissionData,
-              ...mappedCustomFields,
-              _sourceFormId: form.id,
-              _sourceFormTitle: form.title,
+        const createdContact = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+          tx.contact.create({
+            data: {
+              tenantId: canonicalTenantId,
+              contactNumber,
+              accountId: targetAccountId,
+              salutation: resolvedPayload.salutation || null,
+              firstName,
+              lastName: resolvedPayload.lastName || submissionData.last_name || '',
+              email: resolvedPayload.email || submissionData.email || 'unknown@example.com',
+              secondaryEmail: resolvedPayload.secondaryEmail || null,
+              phone: resolvedPayload.phone || submissionData.phone_za || submissionData.phone || null,
+              mobile: resolvedPayload.mobile || null,
+              jobTitle: resolvedPayload.jobTitle || null,
+              department: resolvedPayload.department || null,
+              mailingStreet: resolvedPayload.mailingStreet || null,
+              mailingCity: resolvedPayload.mailingCity || null,
+              mailingState: resolvedPayload.mailingState || null,
+              mailingPostalCode: resolvedPayload.mailingPostalCode || null,
+              mailingCountry: resolvedPayload.mailingCountry || null,
+              description:
+                resolvedPayload.description ||
+                `Submitted via web form: ${form.title}`,
+              assignedUserId: routeAction.autoAssignUserId || fallbackUserId,
+              createdById: fallbackUserId,
+              customFields: {
+                ...submissionData,
+                ...mappedCustomFields,
+                _sourceFormId: form.id,
+                _sourceFormTitle: form.title,
+              },
             },
-          },
-        }).catch((err) => {
+          })
+        ).catch((err) => {
           console.warn('[FormRouting] DB contact create fallback notice:', err.message);
           return {
             id: `con_sim_${Date.now()}`,

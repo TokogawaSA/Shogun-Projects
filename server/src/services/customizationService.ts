@@ -8,6 +8,7 @@ export const SUPPORTED_MODULES = [
   'accounts',
   'contacts',
   'deals',
+  'documentation',
   'projects',
   'tasks',
   'catalog',
@@ -22,9 +23,9 @@ export const SUPPORTED_MODULES = [
 export type SupportedModuleKey = (typeof SUPPORTED_MODULES)[number];
 
 export const DEFAULT_COMPANY_DETAILS = {
-  name: 'Shogunate Solutions LLC',
-  domain: 'shogunate.dev',
-  logoUrl: 'https://shogunate.dev/logo.png',
+  name: 'NU-SUITE',
+  domain: 'nu-suite.app',
+  logoUrl: '/nu-suite-logo.png',
   timezone: 'UTC+02:00 (Africa/Johannesburg)',
   currency: 'ZAR (R)',
   fiscalYearStart: 'March',
@@ -35,6 +36,7 @@ export const DEFAULT_ALL_ACTIVE_MODULES: Record<SupportedModuleKey, boolean> = {
   accounts: true,
   contacts: true,
   deals: true,
+  documentation: true,
   projects: true,
   tasks: true,
   catalog: true,
@@ -54,6 +56,7 @@ export const DEFAULT_ALL_AUTO_NUMBERING: Record<
   accounts: { prefix: 'ACC-', nextNumber: 5001, padZeroes: 4 },
   contacts: { prefix: 'CON-', nextNumber: 8001, padZeroes: 4 },
   deals: { prefix: 'OPP-', nextNumber: 1001, padZeroes: 5 },
+  documentation: { prefix: 'DOC-', nextNumber: 1001, padZeroes: 4 },
   projects: { prefix: 'PRJ-', nextNumber: 2001, padZeroes: 4 },
   tasks: { prefix: 'TSK-', nextNumber: 9001, padZeroes: 5 },
   catalog: { prefix: 'SKU-', nextNumber: 3001, padZeroes: 4 },
@@ -70,6 +73,7 @@ export const DEFAULT_SHARING_RULES: Record<string, any> = {
   accounts: { module: 'accounts', defaultAccess: 'public_read_only', allowHierarchyOverride: true },
   contacts: { module: 'contacts', defaultAccess: 'public_read_only', allowHierarchyOverride: true },
   deals: { module: 'deals', defaultAccess: 'private', allowHierarchyOverride: true },
+  documentation: { module: 'documentation', defaultAccess: 'public_read_only', allowHierarchyOverride: true },
   projects: { module: 'projects', defaultAccess: 'public_read_write', allowHierarchyOverride: true },
   tasks: { module: 'tasks', defaultAccess: 'public_read_write', allowHierarchyOverride: true },
   catalog: { module: 'catalog', defaultAccess: 'public_read_only', allowHierarchyOverride: true },
@@ -330,6 +334,13 @@ export function unpackSystemConfig(rawConfig: any, tenantId: string) {
   const socialPlatforms: any[] = Array.isArray(rawCompany._socialPlatforms)
     ? rawCompany._socialPlatforms
     : [];
+  const rawThemeMode = rawCompany._appearance?.themeMode;
+  const appearance = {
+    themeMode:
+      rawThemeMode === 'light' || rawThemeMode === 'dark' || rawThemeMode === 'system'
+        ? rawThemeMode
+        : 'dark',
+  };
 
   // Strip internal underscore blobs from exposed companyDetails object
   const cleanCompanyDetails: Record<string, any> = {
@@ -344,6 +355,7 @@ export function unpackSystemConfig(rawConfig: any, tenantId: string) {
   delete cleanCompanyDetails._standardFieldOverrides;
   delete cleanCompanyDetails._moduleOverrides;
   delete cleanCompanyDetails._socialPlatforms;
+  delete cleanCompanyDetails._appearance;
   delete cleanCompanyDetails._webForms;
   delete cleanCompanyDetails._webFormSubmissions;
 
@@ -367,6 +379,7 @@ export function unpackSystemConfig(rawConfig: any, tenantId: string) {
     standardFieldOverrides,
     moduleOverrides,
     socialPlatforms,
+    appearance,
     updatedAt: rawConfig?.updatedAt
       ? (rawConfig.updatedAt instanceof Date ? rawConfig.updatedAt.toISOString() : String(rawConfig.updatedAt))
       : new Date().toISOString(),
@@ -470,14 +483,16 @@ export async function hydrateEntitiesCustomFields<T extends { id: string }>(
   const map = new Map<string, Record<string, any>>();
 
   try {
-    const entries = await prisma.auditTrailEntry.findMany({
-      where: {
-        tenantId,
-        entityType: 'EntityCustomFields',
-        entityId: { in: compositeIds },
-      },
-      orderBy: { timestamp: 'desc' },
-    });
+    const entries = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.auditTrailEntry.findMany({
+        where: {
+          tenantId: canonicalTenantId,
+          entityType: 'EntityCustomFields',
+          entityId: { in: compositeIds },
+        },
+        orderBy: { timestamp: 'desc' },
+      })
+    );
     for (const entry of entries) {
       if (!map.has(entry.entityId) && entry.newState && typeof entry.newState === 'object') {
         map.set(entry.entityId, entry.newState as Record<string, any>);

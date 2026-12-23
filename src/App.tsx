@@ -5,6 +5,7 @@ import { Header } from './components/Header';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { SettingsProvider, useSettings } from './context/SettingsContext';
 import { ProjectProvider } from './context/ProjectContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { SupportedModule } from './types/settings';
 import { renderSettingsRoutes } from './routes/settingsRoutes';
 import { renderCrmRoutes } from './routes/crmRoutes';
@@ -57,7 +58,7 @@ const FullScreenFallback: React.FC<{ label?: string }> = ({
   label = 'Loading workspace module...',
 }) => (
   <div className="h-full min-h-[280px] w-full flex flex-col items-center justify-center bg-slate-950 text-slate-100 space-y-3">
-    <Loader2 className="w-7 h-7 animate-spin text-indigo-500" />
+    <Loader2 className="w-7 h-7 animate-spin text-[#7AF400]" />
     <p className="text-xs text-slate-400 font-mono">{label}</p>
   </div>
 );
@@ -196,7 +197,7 @@ const StaffWorkspaceShell: React.FC = () => {
     }
     return {
       title: 'System Overview',
-      subtitle: 'Antigravity 2.0 dual-wield command center',
+      subtitle: 'NU-SUITE Enterprise Operations Command Center',
     };
   };
 
@@ -326,9 +327,9 @@ const RootRouter: React.FC = () => {
   if (authLoading) {
     return (
       <div className="h-screen w-screen flex flex-col items-center justify-center bg-slate-950 text-slate-100 space-y-4">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-500" />
+        <Loader2 className="w-8 h-8 animate-spin text-[#7AF400]" />
         <p className="text-xs text-slate-400 font-mono">
-          Initializing Antigravity 2.0 Platform &amp; Secure Auth...
+          Initializing NU-SUITE Platform &amp; Secure Auth...
         </p>
       </div>
     );
@@ -351,9 +352,11 @@ const RootRouter: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <BrowserRouter>
-      <RootRouter />
-    </BrowserRouter>
+    <ThemeProvider>
+      <BrowserRouter>
+        <RootRouter />
+      </BrowserRouter>
+    </ThemeProvider>
   );
 };
 

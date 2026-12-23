@@ -446,3 +446,104 @@ export interface EntityActivityLog {
   }[];
   description?: string;
 }
+
+// ==========================================
+// 8. CRM Documentation (Contracts, NDAs, T&Cs)
+// ==========================================
+
+export type CrmDocumentType =
+  | 'contractual_agreement'
+  | 'nda'
+  | 'terms_and_conditions'
+  | 'msa'
+  | 'sla'
+  | 'sow'
+  | 'popia_dpa'
+  | 'addendum'
+  | 'other'
+  | string;
+
+export type CrmDocumentStatus =
+  | 'draft'
+  | 'pending_review'
+  | 'sent_for_signature'
+  | 'signed'
+  | 'expired'
+  | 'superseded'
+  | 'terminated'
+  | string;
+
+export type CrmDocumentStorageMode = 's3' | 'local' | 'external';
+
+export interface CrmDocumentRevisionSummary {
+  id: string;
+  documentNumber: string;
+  title: string;
+  version: string;
+  status: CrmDocumentStatus;
+  storageMode: CrmDocumentStorageMode;
+  storageKey?: string | null;
+  fileName?: string | null;
+  fileUrl?: string | null;
+  fileSize?: number;
+  signedDate?: string | null;
+  createdAt: string;
+  uploadedBy?: {
+    id: string;
+    displayName: string;
+  } | null;
+}
+
+export interface CrmDocumentEntity {
+  id: string;
+  tenantId: string;
+  documentNumber: string;
+  title: string;
+  documentType: CrmDocumentType;
+  status: CrmDocumentStatus;
+  version: string;
+  parentDocumentId?: string | null;
+  accountId?: string | null;
+  dealId?: string | null;
+  storageMode: CrmDocumentStorageMode;
+  storageKey?: string | null;
+  fileName?: string | null;
+  fileUrl?: string | null;
+  mimeType?: string | null;
+  fileSize: number;
+  effectiveDate?: string | null;
+  expiryDate?: string | null;
+  signedDate?: string | null;
+  signatoryName?: string | null;
+  signatoryEmail?: string | null;
+  internalSignatory?: string | null;
+  notes?: string | null;
+  uploadedById: string;
+  createdAt: string;
+  updatedAt: string;
+  account?: {
+    id: string;
+    accountName: string;
+    accountNumber?: string;
+  } | null;
+  deal?: {
+    id: string;
+    dealName: string;
+    dealNumber?: string;
+    stage?: string;
+    accountId?: string;
+  } | null;
+  uploadedBy?: {
+    id: string;
+    displayName: string;
+    email?: string;
+  } | null;
+  parentDocument?: {
+    id: string;
+    documentNumber: string;
+    title: string;
+    version: string;
+    status: CrmDocumentStatus;
+  } | null;
+  revisions?: CrmDocumentRevisionSummary[];
+}

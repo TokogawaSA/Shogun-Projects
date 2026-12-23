@@ -3,6 +3,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useSettings } from '../context/SettingsContext';
 import { SupportedModule } from '../types/settings';
+import { NuSuiteLogo } from './NuSuiteLogo';
 import {
   LayoutDashboard,
   FolderKanban,
@@ -12,7 +13,6 @@ import {
   Target,
   Cpu,
   Settings,
-  Layers,
   Briefcase,
   Boxes,
   Receipt,
@@ -20,6 +20,7 @@ import {
   LogOut,
   Radio,
   Calendar,
+  FileSignature,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -65,6 +66,7 @@ export const Sidebar: React.FC = () => {
       { to: '/crm/accounts', label: modLabel('accounts', 'Client Accounts'), icon: Building2, moduleKey: 'accounts' as const },
       { to: '/crm/contacts', label: modLabel('contacts', 'Contacts Directory'), icon: Users, moduleKey: 'contacts' as const },
       { to: '/crm/deals', label: modLabel('deals', 'Deals & Revenue'), icon: DollarSign, moduleKey: 'deals' as const },
+      { to: '/crm/documentation', label: modLabel('documentation', 'Documentation'), icon: FileSignature, moduleKey: 'documentation' as const },
     ] as SidebarNavItem[]
   ).filter(canShowItem);
 
@@ -81,26 +83,29 @@ export const Sidebar: React.FC = () => {
     { to: '/settings', label: 'Settings', icon: Settings },
   ];
 
-  const brandName = systemConfig.companyDetails?.name || 'Shogun Projects';
+  const brandName = systemConfig.companyDetails?.name || 'NU-SUITE';
+
+  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
+    clsx(
+      'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150 border-l-2',
+      isActive
+        ? 'bg-slate-800 text-slate-50 border-[#7AF400] shadow-subtle font-semibold'
+        : 'text-slate-400 border-transparent hover:text-slate-100 hover:bg-slate-800/60'
+    );
 
   return (
     <aside className="w-64 h-screen bg-slate-900/95 border-r border-slate-700 flex flex-col flex-shrink-0 backdrop-blur-md">
       {/* Brand Header */}
-      <div className="h-16 px-6 flex items-center gap-3 border-b border-slate-700">
-        <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-violet-500 flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0">
-          <Layers className="w-5 h-5 text-white" />
-        </div>
-        <div className="min-w-0">
-          <h1 className="text-sm font-bold tracking-tight text-slate-100 flex items-center gap-1.5 truncate">
-            <span className="truncate">{brandName}</span>
-            <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 shrink-0">
-              2.0
-            </span>
-          </h1>
-          <p className="text-[11px] text-slate-400 truncate">
-            {systemConfig.companyDetails?.domain || 'Antigravity Multi-Agent Hub'}
+      <div className="h-16 px-5 flex items-center justify-between border-b border-slate-700">
+        <div className="min-w-0 flex flex-col gap-0.5">
+          <NuSuiteLogo size="sm" />
+          <p className="text-[10px] text-slate-400 font-mono truncate pl-0.5">
+            {systemConfig.companyDetails?.domain || 'nu-suite.app'}
           </p>
         </div>
+        <span className="text-[9px] uppercase font-mono px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-[#7AF400]/30 shrink-0">
+          2.0
+        </span>
       </div>
 
       {/* Navigation */}
@@ -113,19 +118,7 @@ export const Sidebar: React.FC = () => {
             {workspaceItems.map((item) => {
               const Icon = item.icon;
               return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.to === '/'}
-                  className={({ isActive }) =>
-                    clsx(
-                      'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150',
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-sm font-semibold'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
-                    )
-                  }
-                >
+                <NavLink key={item.to} to={item.to} end={item.to === '/'} className={navLinkClass}>
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
                 </NavLink>
@@ -136,27 +129,16 @@ export const Sidebar: React.FC = () => {
 
         {projectPortfolioItems.length > 0 && (
           <div className="space-y-1">
-            <div className="px-3 pb-1 text-[10px] font-semibold text-indigo-400 uppercase tracking-wider font-mono flex items-center justify-between">
+            <div className="px-3 pb-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider font-mono flex items-center justify-between">
               <span>Projects & Portfolio</span>
-              <span className="text-[9px] px-1.5 py-0.2 rounded bg-indigo-950 text-indigo-300 border border-indigo-800">
+              <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
                 Delivery
               </span>
             </div>
             {projectPortfolioItems.map((item) => {
               const Icon = item.icon;
               return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    clsx(
-                      'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150',
-                      isActive
-                        ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-600/30 font-semibold'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
-                    )
-                  }
-                >
+                <NavLink key={item.to} to={item.to} className={navLinkClass}>
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
                 </NavLink>
@@ -167,27 +149,16 @@ export const Sidebar: React.FC = () => {
 
         {crmItems.length > 0 && (
           <div className="space-y-1">
-            <div className="px-3 pb-1 text-[10px] font-semibold text-indigo-400 uppercase tracking-wider font-mono flex items-center justify-between">
+            <div className="px-3 pb-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider font-mono flex items-center justify-between">
               <span>CRM Subsystem</span>
-              <span className="text-[9px] px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+              <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
                 Modular
               </span>
             </div>
             {crmItems.map((item) => {
               const Icon = item.icon;
               return (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    clsx(
-                      'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150',
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-sm font-semibold'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
-                    )
-                  }
-                >
+                <NavLink key={item.to} to={item.to} className={navLinkClass}>
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
                 </NavLink>
@@ -198,9 +169,9 @@ export const Sidebar: React.FC = () => {
 
         {catalogItems.length > 0 && (
           <div className="space-y-1">
-            <div className="px-3 pb-1 text-[10px] font-semibold text-violet-400 uppercase tracking-wider font-mono flex items-center justify-between">
+            <div className="px-3 pb-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider font-mono flex items-center justify-between">
               <span>Catalog & Billing</span>
-              <span className="text-[9px] px-1.5 py-0.2 rounded bg-violet-50 text-violet-700 border border-violet-200">
+              <span className="text-[9px] px-1.5 py-0.2 rounded bg-slate-800 text-slate-300 border border-slate-700">
                 Commerce
               </span>
             </div>
@@ -211,14 +182,7 @@ export const Sidebar: React.FC = () => {
                   key={item.to}
                   to={item.to}
                   end={item.to === '/catalog'}
-                  className={({ isActive }) =>
-                    clsx(
-                      'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150',
-                      isActive
-                        ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-sm font-semibold'
-                        : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
-                    )
-                  }
+                  className={navLinkClass}
                 >
                   <Icon className="w-4 h-4" />
                   <span>{item.label}</span>
@@ -236,18 +200,7 @@ export const Sidebar: React.FC = () => {
           {systemItems.map((item) => {
             const Icon = item.icon;
             return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                className={({ isActive }) =>
-                  clsx(
-                    'flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-all duration-150',
-                    isActive
-                      ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/80 shadow-sm font-semibold'
-                      : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70'
-                  )
-                }
-              >
+              <NavLink key={item.to} to={item.to} className={navLinkClass}>
                 <Icon className="w-4 h-4" />
                 <span>{item.label}</span>
               </NavLink>
@@ -261,12 +214,16 @@ export const Sidebar: React.FC = () => {
         {user ? (
           <div className="flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-800/80 border border-slate-700">
             <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white font-bold text-xs flex items-center justify-center flex-shrink-0">
+              <div className="w-7 h-7 rounded-lg bg-[#27272A] border border-[#7AF400]/40 text-zinc-100 font-bold text-xs flex items-center justify-center flex-shrink-0">
                 {user.displayName?.[0]?.toUpperCase() || 'U'}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-semibold text-slate-100 truncate">{user.displayName || user.email}</p>
-                <p className="text-[10px] text-slate-400 font-mono truncate">{tenant?.name || brandName}</p>
+                <p className="text-xs font-semibold text-slate-100 truncate">
+                  {user.displayName || user.email}
+                </p>
+                <p className="text-[10px] text-slate-400 font-mono truncate">
+                  {tenant?.name || brandName}
+                </p>
               </div>
             </div>
             <button
@@ -284,7 +241,7 @@ export const Sidebar: React.FC = () => {
           <div className="flex items-center gap-2">
             <NavLink
               to="/login"
-              className="flex-1 py-1.5 text-center text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg transition"
+              className="flex-1 py-1.5 text-center text-xs font-semibold nu-primary-btn rounded-lg"
             >
               Sign In
             </NavLink>

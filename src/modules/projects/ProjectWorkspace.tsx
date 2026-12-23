@@ -56,6 +56,7 @@ export const ProjectWorkspace: React.FC = () => {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab') as WorkspaceTab | null;
+  const taskIdParam = searchParams.get('taskId');
 
   const { projects, setProjects, currentProjectId, setCurrentProjectId } = useProject();
   const { getPicklistValues } = useSettings();
@@ -151,6 +152,16 @@ export const ProjectWorkspace: React.FC = () => {
       setCurrentProjectId(activeProjectId);
     }
   }, [activeProjectId, currentProjectId, setCurrentProjectId]);
+
+  // Deep-link: auto-open TaskDetailModal when ?taskId= is present
+  useEffect(() => {
+    if (!loading && taskIdParam && tasks.length > 0) {
+      const target = tasks.find((t) => t.id === taskIdParam);
+      if (target) {
+        setSelectedTask(target);
+      }
+    }
+  }, [loading, taskIdParam, tasks]);
 
   // Tasks CRUD handlers
   const handleCreateTask = async (taskPayload: Partial<Task>) => {
@@ -658,7 +669,14 @@ export const ProjectWorkspace: React.FC = () => {
       <TaskDetailModal
         task={selectedTask}
         isOpen={!!selectedTask}
-        onClose={() => setSelectedTask(null)}
+        onClose={() => {
+          setSelectedTask(null);
+          if (searchParams.has('taskId')) {
+            const next = new URLSearchParams(searchParams);
+            next.delete('taskId');
+            setSearchParams(next, { replace: true });
+          }
+        }}
         columns={columns}
         milestones={milestones}
         allTasks={tasks}
@@ -674,6 +692,8 @@ export const ProjectWorkspace: React.FC = () => {
         columns={columns}
         milestones={milestones}
         defaultStatus={createTaskDefaultStatus}
+        defaultAccount={project.account}
+        defaultContact={project.primaryContact}
         onCreate={handleCreateTask}
       />
 

@@ -247,7 +247,9 @@ export function createWorkflowWorker(concurrency = 5): Worker {
         case 'deal.stage_updated': {
           const dealData = job.data as DealStageUpdatedPayload;
           systemResult = await processDealStageUpdated(dealData);
-          const dealRecord = await prisma.deal.findFirst({ where: { id: dealData.dealId, tenantId: dealData.tenantId } }).catch(() => null);
+          const dealRecord = await withTenantTx(dealData.tenantId, (tx, canonicalTenantId) =>
+            tx.deal.findFirst({ where: { id: dealData.dealId, tenantId: canonicalTenantId } })
+          ).catch(() => null);
           customResults = await evaluateCustomWorkflows(
             'deals',
             { ...(dealRecord || {}), ...dealData, entityId: dealData.dealId, stage: dealData.newStage },

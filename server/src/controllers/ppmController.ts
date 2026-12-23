@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
 import { getTenantCurrency } from '../utils/tenantConfig.js';
 
 // ============================================================================
@@ -132,9 +133,11 @@ export async function recalculateFinancials(req: Request, res: Response): Promis
     const tenantId = req.user!.tenantId;
     const { projectId } = req.params;
 
-    const project = await prisma.project.findFirst({
-      where: { id: projectId, tenantId },
-    });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({
+        where: { id: projectId, tenantId: canonicalTenantId },
+      })
+    );
     if (!project) {
       res.status(404).json({ error: 'Project not found in active tenant.' });
       return;
@@ -277,9 +280,11 @@ export async function createRisk(req: Request, res: Response): Promise<void> {
     const riskScore = probability * impact;
     const isCritical = riskScore >= 15;
 
-    const project = await prisma.project.findFirst({
-      where: { id: data.projectId, tenantId },
-    });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({
+        where: { id: data.projectId, tenantId: canonicalTenantId },
+      })
+    );
     if (!project) {
       res.status(404).json({ error: 'Project not found in active tenant.' });
       return;

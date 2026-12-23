@@ -1,12 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
-  <defs>
-    <linearGradient id="shogunGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#6366f1" />
-      <stop offset="100%" stop-color="#8b5cf6" />
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="8" fill="url(#shogunGrad)" />
-  <path d="M16 7L24 11.5L16 16L8 11.5L16 7Z" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="round" />
-  <path d="M8 16L16 20.5L24 16" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M8 20.5L16 25L24 20.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="1" y="1" width="30" height="30" rx="7" fill="#141416" stroke="#7AF400" stroke-width="1.8" />
+  <path
+    d="M9 23V10.5C9 9.67 9.67 9 10.5 9H12.2L20.5 20V9H23V21.5C23 22.33 22.33 23 21.5 23H19.8L11.5 12V23H9Z"
+    fill="#676767"
+    stroke="#7AF400"
+    stroke-width="0.9"
+    stroke-linejoin="round"
+  />
 </svg>

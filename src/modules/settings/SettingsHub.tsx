@@ -30,6 +30,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Radio,
+  Palette,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -313,6 +314,13 @@ export const SettingsHub: React.FC = () => {
           icon: Building,
         },
         {
+          to: '/settings/system/appearance',
+          label: 'Appearance & Theme',
+          description: 'Switch between Dark, Light, and System modes with NU-SUITE brand preview',
+          icon: Palette,
+          badge: 'Theme',
+        },
+        {
           to: '/settings/system/fiscal',
           label: 'Currency & Fiscal',
           description: 'Base currency, exchange rates, and financial year start',
@@ -359,23 +367,23 @@ export const SettingsHub: React.FC = () => {
   return (
     <div className="space-y-8 max-w-7xl mx-auto pb-12">
       {/* Top Banner with Quick Search */}
-      <div className="relative rounded-3xl overflow-hidden border border-slate-800 bg-gradient-to-r from-indigo-950/60 via-slate-900/80 to-slate-950 p-8 shadow-2xl backdrop-blur-xl">
-        <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="relative rounded-3xl overflow-hidden border border-slate-700 bg-slate-900 p-8 shadow-elevated backdrop-blur-xl">
+        <div className="absolute top-0 right-0 w-96 h-96 bg-[#7AF400]/5 rounded-full blur-3xl pointer-events-none" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2">
-              <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
-                VTiger-Style Administration Hub
+              <span className="text-[10px] font-mono uppercase px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-[#7AF400]/30">
+                Administration Hub
               </span>
-              <span className="text-[10px] font-mono text-emerald-600 flex items-center gap-1">
+              <span className="text-[10px] font-mono text-accent-muted flex items-center gap-1">
                 <CheckCircle2 className="w-3 h-3" /> Tenant Isolated
               </span>
             </div>
             <h1 className="text-2xl lg:text-3xl font-extrabold text-slate-100 tracking-tight">
-              Platform & CRM Settings
+              NU-SUITE Settings
             </h1>
             <p className="text-sm text-slate-300 leading-relaxed">
-              Configure organizational access hierarchy, dynamic field schemas, automated workflow engines, and email gateways across all Antigravity 2.0 modules.
+              Configure organizational access hierarchy, dynamic field schemas, appearance & theme modes, automated workflows, and email gateways.
             </p>
           </div>
 

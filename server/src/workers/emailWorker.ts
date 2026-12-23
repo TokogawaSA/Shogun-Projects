@@ -67,6 +67,11 @@ export async function sendEmailMessage(payload: EmailJobPayload): Promise<{
 
     let transporter: nodemailer.Transporter;
     const smtp = (emailConfig?.smtpSettings as Record<string, any>) || {};
+    const smtpTimeouts = {
+      connectionTimeout: 8_000,
+      greetingTimeout: 8_000,
+      socketTimeout: 10_000,
+    };
 
     if (smtp.host && smtp.username) {
       const rawPass = typeof smtp.password === 'string' ? smtp.password : '';
@@ -77,13 +82,30 @@ export async function sendEmailMessage(payload: EmailJobPayload): Promise<{
         host: smtp.host,
         port: smtp.port || 587,
         secure: smtp.secure || smtp.port === 465,
+        ...smtpTimeouts,
         auth: {
           user: smtp.username,
           pass: resolvedPass,
         },
       });
+    } else if (process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS) {
+      const platformPort = Number(process.env.SMTP_PORT || 587);
+      transporter = nodemailer.createTransport({
+        host: process.env.SMTP_HOST,
+        port: platformPort,
+        secure: process.env.SMTP_SECURE === 'true' || platformPort === 465,
+        ...smtpTimeouts,
+        auth: {
+          user: process.env.SMTP_USER,
+          pass: process.env.SMTP_PASS,
+        },
+      });
+    } else if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        `SMTP is not configured for tenant "${tenantId}" and no platform SMTP_HOST fallback is available in production.`
+      );
     } else {
-      // Development / fallback mode: jsonTransport captures email payload without throwing SMTP connection errors
+      // Development / test fallback mode only: jsonTransport captures email payload without SMTP connection errors
       transporter = nodemailer.createTransport({
         jsonTransport: true,
       });

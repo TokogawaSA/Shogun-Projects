@@ -12,6 +12,7 @@ export type SupportedModule =
   | 'accounts'
   | 'contacts'
   | 'deals'
+  | 'documentation'
   | 'projects'
   | 'tasks'
   | 'catalog'
@@ -147,6 +148,12 @@ export interface SocialPlatformConfig {
   lastSyncedAt?: string;
 }
 
+export type ThemeMode = 'dark' | 'light' | 'system';
+
+export interface AppearanceConfig {
+  themeMode: ThemeMode;
+}
+
 export interface SystemConfig {
   tenantId?: string;
   companyDetails: CompanyDetails;
@@ -160,6 +167,7 @@ export interface SystemConfig {
   standardFieldOverrides?: StandardFieldOverridesMap;
   moduleOverrides?: ModuleOverridesMap;
   socialPlatforms?: SocialPlatformConfig[];
+  appearance?: AppearanceConfig;
   updatedAt?: string;
   updatedBy?: string;
 }

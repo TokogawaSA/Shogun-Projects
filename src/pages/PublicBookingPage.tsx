@@ -147,10 +147,10 @@ export const PublicBookingPage: React.FC = () => {
                 {hostMeta?.displayName?.[0] || 'S'}
               </div>
               <div>
-                <h3 className="text-sm font-bold text-white">
-                  {hostMeta?.displayName || 'Shogun Team'}
+                <h3 className="text-sm font-bold text-slate-100">
+                  {hostMeta?.displayName || 'NU-SUITE Team'}
                 </h3>
-                <p className="text-xs text-slate-400 font-mono">Shogun Projects</p>
+                <p className="text-xs text-slate-400 font-mono">NU-SUITE</p>
               </div>
             </div>
 
@@ -195,7 +195,7 @@ export const PublicBookingPage: React.FC = () => {
           </div>
 
           <div className="pt-6 border-t border-slate-800 text-[11px] text-slate-500 font-mono flex items-center justify-between">
-            <span>Powered by Shogun 2.0</span>
+            <span>Powered by NU-SUITE</span>
             <Layers className="w-3.5 h-3.5 text-indigo-400" />
           </div>
         </div>

@@ -43,10 +43,50 @@ export const envSchema = z.object({
   // South African POPIA Data Residency & Timezone Controls
   DATA_RESIDENCY_REGION: z.enum(SUPPORTED_RESIDENCY_REGIONS).default('za-jhb'),
   ENFORCE_LOCAL_RESIDENCY: booleanFromEnv(true),
+  ALLOW_INSECURE_INTERNAL_VPC: booleanFromEnv(false),
+  ALLOW_R2_S3_ENDPOINT: booleanFromEnv(false),
   DEFAULT_TIMEZONE: z.string().trim().min(1).default('Africa/Johannesburg'),
 
+  // Unified HCode Single-Service Deployment Configuration
+  APP_URL: z.string().trim().optional(),
+  APP_VERSION: z.string().trim().optional(),
+  GIT_SHA: z.string().trim().optional(),
+  CLIENT_DIST_PATH: z.string().trim().optional(),
+  CORS_ORIGIN: z.string().trim().optional(),
+  CLIENT_ORIGIN: z.string().trim().optional(),
+  API_PUBLIC_URL: z.string().trim().optional(),
+  MSGRAPH_WEBHOOK_URL: z.string().trim().optional(),
+  RUN_WORKERS_IN_PROCESS: booleanFromEnv(true),
+  ENABLE_WORKERS: z.string().trim().optional(),
+  ENABLE_REDIS: z.string().trim().optional(),
+  WORKER_CONCURRENCY: z.coerce.number().int().positive().default(2),
+
+  // Authentication, Cron & Encryption Keys
+  JWT_SECRET: z.string().trim().optional(),
+  JWT_EXPIRES_IN: z.string().trim().optional(),
+  PORTAL_JWT_EXPIRES_IN: z.string().trim().optional(),
+  CRON_SECRET: z.string().trim().optional(),
+  MASTER_ENCRYPTION_KEY: z.string().trim().optional(),
+  ECOMMERCE_ENCRYPTION_KEY: z.string().trim().optional(),
+  EMAIL_EXCHANGE_ENCRYPTION_KEY: z.string().trim().optional(),
+  EMAIL_CONFIG_ENCRYPTION_KEY: z.string().trim().optional(),
+  MCP_BYOK_ENCRYPTION_KEY: z.string().trim().optional(),
+
+  // Platform Outbound SMTP Fallback
+  SMTP_FROM: z.string().trim().optional(),
+  SMTP_HOST: z.string().trim().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  SMTP_USER: z.string().trim().optional(),
+  SMTP_PASS: z.string().optional(),
+  SMTP_SECURE: booleanFromEnv(false),
+
   // PostgreSQL / PgBouncer Configuration
-  DATABASE_URL: z.string().trim().min(1).optional(),
+  DATABASE_URL: z
+    .string()
+    .trim()
+    .min(1)
+    .optional()
+    .transform((val) => (val ? ensureDatabaseConnectionLimit(val, 10) : val)),
   DIRECT_URL: z.string().trim().min(1).optional(),
   DB_HOST: z.string().trim().min(1).default('localhost'),
   DB_PORT: z.coerce.number().int().positive().default(5432),
@@ -122,6 +162,28 @@ export interface ResidencyAuditResult {
 }
 
 /**
+ * Append `connection_limit=<defaultLimit>` to a PostgreSQL connection string if not already specified.
+ * Preserves raw strings (including template placeholders) without full URL re-serialization.
+ */
+export function ensureDatabaseConnectionLimit(rawUrl: string, defaultLimit = 10): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return trimmed;
+
+  const queryIndex = trimmed.indexOf('?');
+  if (queryIndex === -1) {
+    return `${trimmed}?connection_limit=${defaultLimit}`;
+  }
+
+  const queryPart = trimmed.slice(queryIndex + 1);
+  if (/(?:^|&)connection_limit=/i.test(queryPart)) {
+    return trimmed;
+  }
+
+  const separator = queryPart.length === 0 || trimmed.endsWith('&') ? '' : '&';
+  return `${trimmed}${separator}connection_limit=${defaultLimit}`;
+}
+
+/**
  * Extract hostname from a connection URI (postgresql://, redis://, https://) or raw host:port string.
  */
 export function extractHostname(uriOrHost: string): string {
@@ -194,6 +256,55 @@ export function isPrivateOrLoopbackIp(host: string): boolean {
 }
 
 /**
+ * Determine whether a hostname points to a loopback address, RFC 1918 private VPC IP,
+ * or private container DNS label (`pgbouncer`, `redis`, `*.internal`, `*.local`).
+ */
+export function isInternalPrivateHost(rawHost: string): boolean {
+  const host = extractHostname(rawHost);
+  if (!host || host.includes('[') || host.includes(']')) {
+    return false;
+  }
+  if (host === 'localhost' || isPrivateOrLoopbackIp(host)) {
+    return true;
+  }
+  return (
+    !host.includes('.') ||
+    host.endsWith('.internal') ||
+    host.endsWith('.local') ||
+    host.endsWith('.svc.cluster.local')
+  );
+}
+
+/**
+ * Enforce strong, non-placeholder secrets in production (`NODE_ENV === 'production'`).
+ */
+export function assertStrongProductionSecret(
+  name: string,
+  value: string | undefined,
+  knownPlaceholders: string[] = []
+): void {
+  if (process.env.NODE_ENV !== 'production') {
+    return;
+  }
+  const trimmed = (value || '').trim();
+  if (!trimmed) {
+    throw new Error(
+      `[FATAL SECURITY EXCEPTION] ${name} must be explicitly defined in environment variables for production execution.`
+    );
+  }
+  if (trimmed.length < 32) {
+    throw new Error(
+      `[FATAL SECURITY EXCEPTION] ${name} must be at least 32 characters in production.`
+    );
+  }
+  if (knownPlaceholders.includes(trimmed)) {
+    throw new Error(
+      `[FATAL SECURITY EXCEPTION] ${name} must not use a default placeholder value in production.`
+    );
+  }
+}
+
+/**
  * Determine if a hostname is an approved South African cloud/VPS endpoint or private local VPC host.
  * Enforces POPIA Section 72 Cross-Border Data Transfer restrictions.
  */
@@ -206,18 +317,8 @@ export function isApprovedSouthAfricanHost(rawHost: string): boolean {
     return false;
   }
 
-  // 1. Loopback & Private VPC subnets
-  if (host === 'localhost' || isPrivateOrLoopbackIp(host)) {
-    return true;
-  }
-
-  // 2. Internal container / private DNS service labels (e.g. 'postgres', 'pgbouncer', 'redis', '*.internal', '*.local')
-  if (
-    !host.includes('.') ||
-    host.endsWith('.internal') ||
-    host.endsWith('.local') ||
-    host.endsWith('.svc.cluster.local')
-  ) {
+  // 1. Loopback & Private VPC subnets / internal DNS labels
+  if (isInternalPrivateHost(host)) {
     return true;
   }
 
@@ -327,7 +428,11 @@ export function evaluateDataResidency(
       });
     }
 
-    if (s3EndpointHost && !isApprovedSouthAfricanHost(s3EndpointHost)) {
+    const isAllowedCloudflareR2 =
+      parsed.ALLOW_R2_S3_ENDPOINT &&
+      Boolean(s3EndpointHost && s3EndpointHost.endsWith('.r2.cloudflarestorage.com'));
+
+    if (s3EndpointHost && !isApprovedSouthAfricanHost(s3EndpointHost) && !isAllowedCloudflareR2) {
       violations.push({
         target: 'S3_ENDPOINT',
         value: parsed.S3_ENDPOINT!,
@@ -362,6 +467,9 @@ export function evaluateDataResidency(
 }
 
 export const env: EnvConfig = parseEnv(process.env);
+if (process.env.DATABASE_URL && env.DATABASE_URL && process.env.DATABASE_URL !== env.DATABASE_URL) {
+  process.env.DATABASE_URL = env.DATABASE_URL;
+}
 export const bootResidencyAudit: ResidencyAuditResult = evaluateDataResidency(process.env, {
   logWarnings: true,
 });

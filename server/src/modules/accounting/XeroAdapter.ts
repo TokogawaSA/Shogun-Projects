@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { withTenantTx } from '../../utils/tenantTx.js';
+import { withFetchTimeout } from '../../infra/httpTimeout.js';
 import { bankersRound, calculateSaVat, type SaTaxMode } from '../../services/saTaxService.js';
 import {
   decryptAccountingCredentials,
@@ -113,11 +114,14 @@ export class XeroAdapter implements AccountingAdapter {
         ...(clientId && !clientSecret ? { client_id: clientId } : {}),
       });
 
-      const tokenRes = await this.fetchFn(this.tokenUrl, {
-        method: 'POST',
-        headers,
-        body: form.toString(),
-      });
+      const tokenRes = await this.fetchFn(
+        this.tokenUrl,
+        withFetchTimeout({
+          method: 'POST',
+          headers,
+          body: form.toString(),
+        })
+      );
 
       if (!tokenRes.ok) {
         const errBody = await tokenRes.text().catch(() => '');
@@ -174,16 +178,19 @@ export class XeroAdapter implements AccountingAdapter {
     const normalizedPath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
     const url = `${this.apiBaseUrl}${normalizedPath}`;
 
-    const res = await this.fetchFn(url, {
-      method,
-      headers: {
-        Authorization: `Bearer ${session.accessToken}`,
-        'Xero-tenant-id': session.xeroTenantId,
-        Accept: 'application/json',
-        'Content-Type': 'application/json',
-      },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    });
+    const res = await this.fetchFn(
+      url,
+      withFetchTimeout({
+        method,
+        headers: {
+          Authorization: `Bearer ${session.accessToken}`,
+          'Xero-tenant-id': session.xeroTenantId,
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      })
+    );
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');

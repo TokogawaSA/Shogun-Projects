@@ -15,6 +15,7 @@ import {
   Edit3,
   ExternalLink,
   ArrowLeft,
+  Mail,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useCatalog } from '../hooks/useCatalog';
@@ -32,6 +33,7 @@ import {
 import { Account, Contact } from '../../../types/crmEntities';
 import { QuoteToInvoiceModal } from './QuoteToInvoiceModal';
 import { SendViaWhatsAppButton } from '../../../components/SendViaWhatsAppButton';
+import { SendDocumentEmailModal } from '../components/SendDocumentEmailModal';
 import { DocumentPartiesAndDatesSection } from '../components/DocumentPartiesAndDatesSection';
 import { DocumentPreviewCard } from '../components/DocumentPreviewCard';
 import {
@@ -63,6 +65,7 @@ export interface LineItemEditorProps {
   defaultClientDetails?: Partial<ClientBillingDetails>;
   onSaveQuote?: (quote: Quote) => Promise<void>;
   onCancel?: () => void;
+  onBack?: () => void;
   readOnly?: boolean;
 }
 
@@ -76,6 +79,7 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   defaultClientDetails,
   onSaveQuote,
   onCancel,
+  onBack,
   readOnly = false,
 }) => {
   const navigate = useNavigate();
@@ -181,6 +185,8 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
   );
 
   const [isConvertInvoiceModalOpen, setIsConvertInvoiceModalOpen] =
+    useState<boolean>(false);
+  const [isSendEmailModalOpen, setIsSendEmailModalOpen] =
     useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null);
@@ -490,12 +496,12 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
       <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5 flex-1">
-            {onCancel && (
+            {(onCancel || onBack) && (
               <button
                 type="button"
-                onClick={onCancel}
+                onClick={onCancel || onBack}
                 className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
-                title="Back"
+                title={onBack ? 'Back to Quotes' : 'Back'}
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
@@ -552,15 +558,34 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
             {!readOnly && (
               <>
                 {activeQuoteId && (
-                  <SendViaWhatsAppButton
-                    entityType="Quote"
-                    entityId={activeQuoteId}
-                    contactId={clientDetails.contactId || initialQuote?.contactId || undefined}
-                    accountId={clientDetails.accountId || initialQuote?.accountId || undefined}
-                    recipientPhone={clientDetails.phone || undefined}
-                    title={title || quoteNumber}
-                    summaryText={`Quote ${quoteNumber} — Total ${financialSummary.totalInclVat.toFixed(2)}`}
-                  />
+                  <>
+                    <SendViaWhatsAppButton
+                      entityType="Quote"
+                      entityId={activeQuoteId}
+                      contactId={clientDetails.contactId || initialQuote?.contactId || undefined}
+                      accountId={clientDetails.accountId || initialQuote?.accountId || undefined}
+                      recipientPhone={clientDetails.phone || undefined}
+                      title={title || quoteNumber}
+                      summaryText={`Quote ${quoteNumber} — Total ${financialSummary.totalInclVat.toFixed(2)}`}
+                      onSent={() => {
+                        if (String(status).toLowerCase() === 'draft') {
+                          setStatus('presented');
+                        }
+                        setSaveSuccessMsg(`Quote ${quoteNumber} dispatched via WhatsApp.`);
+                        setTimeout(() => setSaveSuccessMsg(null), 3500);
+                      }}
+                    />
+
+                    <button
+                      type="button"
+                      onClick={() => setIsSendEmailModalOpen(true)}
+                      className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 flex items-center gap-1.5 transition"
+                      title="Send quote to client via email"
+                    >
+                      <Mail className="w-3.5 h-3.5" />
+                      <span>Send via Email</span>
+                    </button>
+                  </>
                 )}
 
                 <button
@@ -968,6 +993,29 @@ export const LineItemEditor: React.FC<LineItemEditorProps> = ({
           setLinkedInvoiceNumber(createdInv.invoiceNumber);
         }}
       />
+
+      {activeQuoteId && (
+        <SendDocumentEmailModal
+          isOpen={isSendEmailModalOpen}
+          onClose={() => setIsSendEmailModalOpen(false)}
+          documentType="quote"
+          documentId={activeQuoteId}
+          documentNumber={quoteNumber}
+          documentTitle={title}
+          defaultRecipientEmail={clientDetails.email || ''}
+          clientName={clientDetails.contactName || clientDetails.clientName || ''}
+          totalFormatted={formatSaQuoteCurrency(financialSummary.totalInclVat, quoteCurrency)}
+          onSent={(updatedStatus) => {
+            if (updatedStatus) {
+              setStatus(updatedStatus as QuoteStatus);
+            } else if (String(status).toLowerCase() === 'draft') {
+              setStatus('presented');
+            }
+            setSaveSuccessMsg(`Quote ${quoteNumber} queued for email delivery.`);
+            setTimeout(() => setSaveSuccessMsg(null), 3500);
+          }}
+        />
+      )}
     </div>
   );
 };

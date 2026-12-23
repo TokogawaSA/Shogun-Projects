@@ -62,9 +62,9 @@ export interface SettingsContextValue {
 
 const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   companyDetails: {
-    name: 'Shogunate Solutions (Pty) Ltd',
-    domain: 'shogunate.co.za',
-    logoUrl: 'https://shogunate.dev/logo.png',
+    name: 'NU-SUITE',
+    domain: 'nu-suite.app',
+    logoUrl: '/nu-suite-logo.png',
     timezone: 'UTC+02:00 (Africa/Johannesburg - SAST)',
     currency: 'ZAR (R)',
     fiscalYearStart: 'March',
@@ -79,6 +79,9 @@ const DEFAULT_SYSTEM_CONFIG: SystemConfig = {
   standardFieldOverrides: {},
   moduleOverrides: {},
   socialPlatforms: [],
+  appearance: {
+    themeMode: 'dark',
+  },
 };
 
 function mergeStandardFields(
@@ -191,6 +194,18 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         raw.moduleOverrides || companyRaw._moduleOverrides || {},
       socialPlatforms:
         raw.socialPlatforms || companyRaw._socialPlatforms || [],
+      appearance: {
+        themeMode:
+          raw.appearance?.themeMode === 'light' ||
+          raw.appearance?.themeMode === 'dark' ||
+          raw.appearance?.themeMode === 'system'
+            ? raw.appearance.themeMode
+            : companyRaw._appearance?.themeMode === 'light' ||
+              companyRaw._appearance?.themeMode === 'dark' ||
+              companyRaw._appearance?.themeMode === 'system'
+              ? companyRaw._appearance.themeMode
+              : 'dark',
+      },
       updatedAt: raw.updatedAt,
       updatedBy: raw.updatedBy,
     };
@@ -228,6 +243,13 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 currency: hydrated.companyDetails.currency,
                 fiscalYearStart: hydrated.companyDetails.fiscalYearStart,
               },
+            })
+          );
+        }
+        if (hydrated.appearance?.themeMode) {
+          window.dispatchEvent(
+            new CustomEvent('nu-suite-theme-updated', {
+              detail: { themeMode: hydrated.appearance.themeMode },
             })
           );
         }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { toSafeExternalUrl } from '../../../utils/urlSecurity';
 import {
   X,
@@ -23,12 +24,15 @@ import {
   Bug,
   Bookmark,
   CheckCircle,
-  Zap
+  Zap,
+  Building2,
+  Link2
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../../context/AuthContext';
 import { useSettings } from '../../../context/SettingsContext';
 import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
+import { EntityLookupModal } from '../../crm/components/EntityLookupModal';
 import {
   Task,
   TaskPriority,
@@ -37,8 +41,19 @@ import {
   Milestone,
   Subtask,
   TaskComment,
-  TaskAttachment
+  TaskAttachment,
+  ProjectLinkedAccount,
+  TaskLinkedContact
 } from '../types';
+
+const formatAccountName = (account?: ProjectLinkedAccount | null) =>
+  account?.accountName || account?.name || account?.accountNumber || 'Linked Account';
+
+const formatContactName = (contact?: TaskLinkedContact | null) =>
+  `${contact?.firstName || ''} ${contact?.lastName || ''}`.trim() ||
+  contact?.contactNumber ||
+  contact?.email ||
+  'Linked Contact';
 
 interface TaskDetailModalProps {
   task: Task | null;
@@ -69,47 +84,54 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   onSave,
   onDelete,
 }) => {
+  const navigate = useNavigate();
   const { user } = useAuth();
-  const { canPerformModuleAction } = useSettings();
-  if (!isOpen || !task) return null;
+  const { canPerformModuleAction, getStandardField } = useSettings();
+  const accountField = getStandardField('tasks', 'accountId');
+  const contactField = getStandardField('tasks', 'contactId');
 
   // Active Tab: Details vs Comments vs Attachments
   const [modalTab, setModalTab] = useState<'details' | 'comments' | 'attachments'>('details');
 
   // Form State
-  const [title, setTitle] = useState(task.title);
-  const [description, setDescription] = useState(task.description || '');
-  const [status, setStatus] = useState(task.status);
-  const [priority, setPriority] = useState<TaskPriority>(task.priority);
-  const [issueType, setIssueType] = useState<IssueType>(task.issueType || 'task');
-  const [startDate, setStartDate] = useState(task.startDate || '');
-  const [dueDate, setDueDate] = useState(task.dueDate || '');
-  const [assigneeEmail, setAssigneeEmail] = useState(task.assignee?.email || '');
-  const [assigneeName, setAssigneeName] = useState(task.assignee?.displayName || '');
-  const [milestoneId, setMilestoneId] = useState(task.milestoneId || '');
-  const [parentTaskId, setParentTaskId] = useState(task.parentTaskId || '');
-  const [estimatedHours, setEstimatedHours] = useState<number>(task.estimatedHours || 0);
-  const [actualHours, setActualHours] = useState<number>(task.actualHours || 0);
+  const [title, setTitle] = useState(task?.title || '');
+  const [description, setDescription] = useState(task?.description || '');
+  const [status, setStatus] = useState(task?.status || 'todo');
+  const [priority, setPriority] = useState<TaskPriority>(task?.priority || 'medium');
+  const [issueType, setIssueType] = useState<IssueType>(task?.issueType || 'task');
+  const [startDate, setStartDate] = useState(task?.startDate || '');
+  const [dueDate, setDueDate] = useState(task?.dueDate || '');
+  const [assigneeEmail, setAssigneeEmail] = useState(task?.assignee?.email || '');
+  const [assigneeName, setAssigneeName] = useState(task?.assignee?.displayName || '');
+  const [milestoneId, setMilestoneId] = useState(task?.milestoneId || '');
+  const [parentTaskId, setParentTaskId] = useState(task?.parentTaskId || '');
+  const [estimatedHours, setEstimatedHours] = useState<number>(task?.estimatedHours || 0);
+  const [actualHours, setActualHours] = useState<number>(task?.actualHours || 0);
 
   // Subtasks
-  const [subtasks, setSubtasks] = useState<Subtask[]>(task.subtasks || []);
+  const [subtasks, setSubtasks] = useState<Subtask[]>(task?.subtasks || []);
   const [newSubtaskTitle, setNewSubtaskTitle] = useState('');
 
   // Comments
-  const [comments, setComments] = useState<TaskComment[]>(task.comments || []);
+  const [comments, setComments] = useState<TaskComment[]>(task?.comments || []);
   const [newCommentText, setNewCommentText] = useState('');
 
   // Attachments
-  const [attachments, setAttachments] = useState<TaskAttachment[]>(task.attachments || []);
+  const [attachments, setAttachments] = useState<TaskAttachment[]>(task?.attachments || []);
   const [newAttachmentName, setNewAttachmentName] = useState('');
   const [newAttachmentUrl, setNewAttachmentUrl] = useState('');
   const [isAddingAttachment, setIsAddingAttachment] = useState(false);
 
   // Tags & Custom Fields
-  const [tags, setTags] = useState<string[]>(task.tags || []);
+  const [tags, setTags] = useState<string[]>(task?.tags || []);
   const [newTagInput, setNewTagInput] = useState('');
+  const [accountId, setAccountId] = useState<string | null>(task?.accountId || null);
+  const [account, setAccount] = useState<ProjectLinkedAccount | null>(task?.account || null);
+  const [contactId, setContactId] = useState<string | null>(task?.contactId || null);
+  const [contact, setContact] = useState<TaskLinkedContact | null>(task?.contact || null);
+  const [lookupModule, setLookupModule] = useState<'accounts' | 'contacts' | null>(null);
   const [customFields, setCustomFields] = useState<Record<string, any>>(
-    (task as any).customFields || {}
+    (task as any)?.customFields || {}
   );
 
   // Status
@@ -118,6 +140,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
 
   useEffect(() => {
     if (task) {
+      setModalTab('details');
       setTitle(task.title);
       setDescription(task.description || '');
       setStatus(task.status);
@@ -135,9 +158,60 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
       setComments(task.comments || []);
       setAttachments(task.attachments || []);
       setTags(task.tags || []);
+      setAccountId(task.accountId || null);
+      setAccount(task.account || null);
+      setContactId(task.contactId || null);
+      setContact(task.contact || null);
+      setLookupModule(null);
       setCustomFields((task as any).customFields || {});
     }
   }, [task]);
+
+  if (!isOpen || !task) return null;
+
+  const missingRequiredAccount = Boolean(accountField?.isRequired && !accountField?.isHidden && !accountId);
+  const missingRequiredContact = Boolean(contactField?.isRequired && !contactField?.isHidden && !contactId);
+
+  const handleSelectCrmEntity = (selected: { id: string; name: string; record?: any }) => {
+    const activeModule = lookupModule;
+    setLookupModule(null);
+    if (!activeModule) return;
+
+    if (activeModule === 'accounts') {
+      const nextAccount: ProjectLinkedAccount = selected.record || {
+        id: selected.id,
+        accountName: selected.name,
+      };
+      setAccountId(selected.id);
+      setAccount(nextAccount);
+      // Clear Contact only if it belongs to a different Account
+      if (contact?.accountId && contact.accountId !== selected.id) {
+        setContactId(null);
+        setContact(null);
+      }
+      return;
+    }
+
+    if (activeModule === 'contacts') {
+      const record = selected.record;
+      const nextContact: TaskLinkedContact = record || {
+        id: selected.id,
+        firstName: selected.name,
+      };
+      setContactId(selected.id);
+      setContact(nextContact);
+      // Auto-fill Account if empty and Contact has a parent Account
+      if (!accountId && record?.accountId) {
+        setAccountId(record.accountId);
+        setAccount(
+          record.account || {
+            id: record.accountId,
+            accountName: record.accountName || 'Linked Account',
+          }
+        );
+      }
+    }
+  };
 
   // Subtask Handlers
   const handleAddSubtask = (e: React.FormEvent) => {
@@ -219,7 +293,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
   const progressPercent = subtasks.length > 0 ? Math.round((completedSubtasks / subtasks.length) * 100) : 0;
 
   const handleSave = async () => {
-    if (!title.trim()) return;
+    if (!title.trim() || missingRequiredAccount || missingRequiredContact) return;
     setIsSaving(true);
     try {
       await onSave({
@@ -240,6 +314,10 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
         comments,
         attachments,
         tags,
+        accountId: accountId || null,
+        account: account || null,
+        contactId: contactId || null,
+        contact: contact || null,
         customFields,
         assignee: assigneeName
           ? {
@@ -557,6 +635,133 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
                 </div>
               </div>
 
+              {/* CRM Account & Contact Links */}
+              {(!accountField?.isHidden || !contactField?.isHidden) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 bg-slate-950/50 rounded-xl border border-slate-800/80">
+                  {!accountField?.isHidden && (
+                    <div>
+                      <label
+                        className="text-xs font-medium text-slate-400 flex items-center gap-1.5 mb-1"
+                        title={accountField?.tooltip}
+                      >
+                        <Building2 className="w-3.5 h-3.5 text-slate-500" />
+                        <span>
+                          {accountField?.label || 'CRM Account'}{' '}
+                          {accountField?.isRequired && <span className="text-rose-400">*</span>}
+                        </span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex-1 min-w-0 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs flex items-center justify-between gap-1.5">
+                          {accountId ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                navigate(`/crm/accounts/${accountId}`);
+                              }}
+                              className="flex items-center gap-1 text-indigo-300 hover:text-indigo-200 truncate text-left"
+                              title="Open CRM Account"
+                            >
+                              <span className="truncate">{formatAccountName(account)}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
+                            </button>
+                          ) : (
+                            <span className="text-slate-500 italic truncate">None linked</span>
+                          )}
+                          {accountId && !accountField?.isReadOnly && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setAccountId(null);
+                                setAccount(null);
+                              }}
+                              className="text-slate-500 hover:text-rose-400 shrink-0"
+                              title="Clear Account"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        {!accountField?.isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => setLookupModule('accounts')}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 font-medium shrink-0 flex items-center gap-1"
+                          >
+                            <Link2 className="w-3 h-3 text-indigo-400" />
+                            <span>{accountId ? 'Change' : 'Select'}</span>
+                          </button>
+                        )}
+                      </div>
+                      {missingRequiredAccount && (
+                        <p className="text-[10px] text-rose-400 mt-1">Please select an account.</p>
+                      )}
+                    </div>
+                  )}
+
+                  {!contactField?.isHidden && (
+                    <div>
+                      <label
+                        className="text-xs font-medium text-slate-400 flex items-center gap-1.5 mb-1"
+                        title={contactField?.tooltip}
+                      >
+                        <User className="w-3.5 h-3.5 text-slate-500" />
+                        <span>
+                          {contactField?.label || 'CRM Contact'}{' '}
+                          {contactField?.isRequired && <span className="text-rose-400">*</span>}
+                        </span>
+                      </label>
+                      <div className="flex items-center gap-1.5">
+                        <div className="flex-1 min-w-0 bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs flex items-center justify-between gap-1.5">
+                          {contactId ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                navigate(`/crm/contacts/${contactId}`);
+                              }}
+                              className="flex items-center gap-1 text-indigo-300 hover:text-indigo-200 truncate text-left"
+                              title="Open CRM Contact"
+                            >
+                              <span className="truncate">{formatContactName(contact)}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0 opacity-70" />
+                            </button>
+                          ) : (
+                            <span className="text-slate-500 italic truncate">None linked</span>
+                          )}
+                          {contactId && !contactField?.isReadOnly && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setContactId(null);
+                                setContact(null);
+                              }}
+                              className="text-slate-500 hover:text-rose-400 shrink-0"
+                              title="Clear Contact"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+                        {!contactField?.isReadOnly && (
+                          <button
+                            type="button"
+                            onClick={() => setLookupModule('contacts')}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 font-medium shrink-0 flex items-center gap-1"
+                          >
+                            <Link2 className="w-3 h-3 text-indigo-400" />
+                            <span>{contactId ? 'Change' : 'Select'}</span>
+                          </button>
+                        )}
+                      </div>
+                      {missingRequiredContact && (
+                        <p className="text-[10px] text-rose-400 mt-1">Please select a contact.</p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Description */}
               <div>
                 <label className="text-xs font-medium text-slate-400 block mb-1">Description / Acceptance Criteria</label>
@@ -860,7 +1065,7 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </button>
           <button
             onClick={handleSave}
-            disabled={isSaving || !title.trim()}
+            disabled={isSaving || !title.trim() || missingRequiredAccount || missingRequiredContact}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold shadow-md shadow-indigo-600/30 transition-all"
           >
             {isSaving ? (
@@ -874,6 +1079,16 @@ export const TaskDetailModal: React.FC<TaskDetailModalProps> = ({
           </button>
         </div>
       </div>
+
+      <EntityLookupModal
+        isOpen={lookupModule !== null}
+        onClose={() => setLookupModule(null)}
+        targetModule={lookupModule || 'accounts'}
+        title={lookupModule === 'contacts' ? 'Link CRM Contact to Task' : 'Link CRM Account to Task'}
+        filterAccountId={lookupModule === 'contacts' ? accountId : null}
+        filterAccountName={account?.accountName || account?.name}
+        onSelect={handleSelectCrmEntity}
+      />
     </div>
   );
 };

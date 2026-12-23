@@ -58,6 +58,7 @@ model Tenant {
   accountingConnections TenantAccountingConnection[]
   workingCalendars  WorkingCalendar[]
   documents         ProjectDocument[]
+  crmDocuments      CrmDocument[]
   wikiPages         ProjectWikiPage[]
   changeRequests    ClientChangeRequest[]
   socialListeningRules SocialListeningRule[]
@@ -106,8 +107,9 @@ model User {
   ownedPortfolios   Portfolio[]        @relation("PortfolioOwner")
   timesheets        Timesheet[]        @relation("TimesheetUser")
   approvedTimesheets Timesheet[]       @relation("TimesheetApprover")
-  uploadedDocuments ProjectDocument[]  @relation("DocumentUploader")
-  authoredWikiPages ProjectWikiPage[]  @relation("WikiAuthor")
+  uploadedDocuments    ProjectDocument[]  @relation("DocumentUploader")
+  uploadedCrmDocuments CrmDocument[]      @relation("CrmDocumentUploader")
+  authoredWikiPages    ProjectWikiPage[]  @relation("WikiAuthor")
   bookingTypes      BookingType[]
   availability      UserAvailability?
   hostedBookings    Booking[]          @relation("BookingHost")
@@ -264,6 +266,8 @@ model Task {
   predecessorTaskIds Json?     // string[]
   relatedEntityType  String?   // project | deal | account | contact
   relatedEntityId    String?
+  accountId          String?
+  contactId          String?
   customFields       Json?
   attachments        Json?
   createdAt          DateTime  @default(now())
@@ -277,6 +281,8 @@ model Task {
   subtasks           Task[]            @relation("TaskHierarchy")
   milestone          ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: SetNull)
   lineItem           LineItem?         @relation(fields: [lineItemId], references: [id], onDelete: SetNull)
+  account            Account?          @relation("TaskAccount", fields: [accountId], references: [id], onDelete: SetNull)
+  contact            Contact?          @relation("TaskContact", fields: [contactId], references: [id], onDelete: SetNull)
 
   checklistSubtasks  SubTask[]
   timeLogs           TimeLog[]
@@ -299,6 +305,8 @@ model Task {
   @@index([tenantId, assigneeId, status])
   @@index([tenantId, isRecurring])
   @@index([tenantId, relatedEntityType, relatedEntityId])
+  @@index([tenantId, accountId])
+  @@index([tenantId, contactId])
   @@index([assigneeId])
   @@index([creatorId])
   @@index([parentTaskId])
@@ -306,6 +314,8 @@ model Task {
   @@index([phaseId])
   @@index([lineItemId])
   @@index([prerequisiteTaskId])
+  @@index([accountId])
+  @@index([contactId])
   @@map("tasks")
 }
 
@@ -460,10 +470,12 @@ model Account {
   contacts           Contact[]
   deals              Deal[]
   projects           Project[]
+  tasks              Task[]             @relation("TaskAccount")
   quotes             Quote[]
   taxInvoices        TaxInvoice[]
   socialInteractions SocialInteraction[] @relation("SocialLinkedAccount")
   bookings           Booking[]
+  crmDocuments       CrmDocument[]
 
   @@index([tenantId])
   @@index([tenantId, createdAt])
@@ -517,6 +529,7 @@ model Contact {
 
   deals              Deal[]
   projects           Project[]
+  tasks              Task[]    @relation("TaskContact")
   quotes             Quote[]
   socialInteractions SocialInteraction[] @relation("SocialLinkedContact")
   bookings           Booking[]
@@ -566,6 +579,7 @@ model Deal {
   projects        Project[]
   quotes          Quote[]
   bookings        Booking[]
+  crmDocuments    CrmDocument[]
 
   @@index([tenantId])
   @@index([tenantId, stage])
@@ -580,6 +594,51 @@ model Deal {
   @@index([createdById])
   @@index([linkedProjectId])
   @@map("crm_deals")
+}
+
+model CrmDocument {
+  id                String    @id @default(cuid())
+  tenantId          String
+  documentNumber    String
+  title             String
+  documentType      String    @default("contractual_agreement") // contractual_agreement | nda | terms_and_conditions | msa | sla | sow | popia_dpa | addendum | other
+  status            String    @default("draft") // draft | pending_review | sent_for_signature | signed | expired | superseded | terminated
+  version           String    @default("1.0")
+  parentDocumentId  String?
+  accountId         String?
+  dealId            String?
+  storageMode       String    @default("external") // s3 | local | external
+  storageKey        String?
+  fileName          String?
+  fileUrl           String?
+  mimeType          String?
+  fileSize          Int       @default(0)
+  effectiveDate     DateTime?
+  expiryDate        DateTime?
+  signedDate        DateTime?
+  signatoryName     String?
+  signatoryEmail    String?
+  internalSignatory String?
+  notes             String?   @db.Text
+  uploadedById      String
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  tenant            Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  account           Account?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  deal              Deal?         @relation(fields: [dealId], references: [id], onDelete: SetNull)
+  uploadedBy        User          @relation("CrmDocumentUploader", fields: [uploadedById], references: [id])
+  parentDocument    CrmDocument?  @relation("CrmDocumentRevisions", fields: [parentDocumentId], references: [id], onDelete: SetNull)
+  revisions         CrmDocument[] @relation("CrmDocumentRevisions")
+
+  @@index([tenantId])
+  @@index([tenantId, accountId])
+  @@index([tenantId, dealId])
+  @@index([tenantId, status])
+  @@index([tenantId, documentType])
+  @@index([tenantId, expiryDate])
+  @@index([parentDocumentId])
+  @@map("crm_documents")
 }
 
 model EntityActivityLog {

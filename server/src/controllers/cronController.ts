@@ -1,12 +1,15 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { assertStrongProductionSecret } from '../config/env.js';
 import { timingSafeStringEqual } from '../infra/aes256GcmVault.js';
 
-if (process.env.NODE_ENV === 'production' && !process.env.CRON_SECRET) {
-  throw new Error('[FATAL SECURITY EXCEPTION] CRON_SECRET must be explicitly defined in environment variables for production execution.');
-}
+const CRON_SECRET_PLACEHOLDERS = [
+  'shogun_cron_secret_key_change_in_production',
+  'shogun_cron_task_secret_change_in_production',
+];
+assertStrongProductionSecret('CRON_SECRET', process.env.CRON_SECRET, CRON_SECRET_PLACEHOLDERS);
 
-const CRON_SECRET = process.env.CRON_SECRET || 'shogun_cron_secret_key_change_in_production';
+const CRON_SECRET = process.env.CRON_SECRET || CRON_SECRET_PLACEHOLDERS[0];
 
 /**
  * POST /api/cron/recurring-tasks

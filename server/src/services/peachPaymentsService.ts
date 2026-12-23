@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
 import { parseEnv } from '../config/env.js';
 import { getRedisClient } from '../config/redis.js';
+import { withFetchTimeout } from '../infra/httpTimeout.js';
 import { BoundedTtlMap } from '../infra/boundedTtlMap.js';
 import { withTenantTx } from '../utils/tenantTx.js';
 import { bankersRound } from './saTaxService.js';
@@ -206,15 +207,18 @@ export async function getPeachOAuthToken(options?: {
 
   // 2. Request fresh OAuth token from Peach Authentication API
   const { oauthUrl } = getPeachEndpoints(creds.env);
-  const response = await fetchFn(oauthUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      clientId: creds.clientId,
-      clientSecret: creds.clientSecret,
-      ...(creds.merchantId ? { merchantId: creds.merchantId } : {}),
-    }),
-  });
+  const response = await fetchFn(
+    oauthUrl,
+    withFetchTimeout({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clientId: creds.clientId,
+        clientSecret: creds.clientSecret,
+        ...(creds.merchantId ? { merchantId: creds.merchantId } : {}),
+      }),
+    })
+  );
 
   if (!response.ok) {
     const errText = await response.text().catch(() => '');
@@ -364,16 +368,19 @@ export async function createCheckoutSession(
   const { checkoutBaseUrl } = getPeachEndpoints(creds.env);
   const checkoutEndpoint = `${checkoutBaseUrl}/v2/checkout`;
 
-  const checkoutRes = await fetchFn(checkoutEndpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${bearerToken}`,
-      'Content-Type': 'application/json',
-      Origin: creds.publicAppUrl,
-      Referer: `${creds.publicAppUrl}/`,
-    },
-    body: JSON.stringify(checkoutRequestBody),
-  });
+  const checkoutRes = await fetchFn(
+    checkoutEndpoint,
+    withFetchTimeout({
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bearerToken}`,
+        'Content-Type': 'application/json',
+        Origin: creds.publicAppUrl,
+        Referer: `${creds.publicAppUrl}/`,
+      },
+      body: JSON.stringify(checkoutRequestBody),
+    })
+  );
 
   if (!checkoutRes.ok) {
     const errText = await checkoutRes.text().catch(() => '');

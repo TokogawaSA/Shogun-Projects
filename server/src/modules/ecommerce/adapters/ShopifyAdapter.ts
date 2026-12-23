@@ -1,3 +1,4 @@
+import { withFetchTimeout } from '../../../infra/httpTimeout.js';
 import {
   decryptEcommerceCredentials,
   type ShopifyCredentials,
@@ -253,14 +254,17 @@ export class ShopifyAdapter implements EcommercePlatformAdapter {
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      const response = await this.fetchImpl(url, {
-        ...init,
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Shopify-Access-Token': creds.accessToken,
-          ...(init?.headers || {}),
-        },
-      });
+      const response = await this.fetchImpl(
+        url,
+        withFetchTimeout({
+          ...init,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Shopify-Access-Token': creds.accessToken,
+            ...(init?.headers || {}),
+          },
+        })
+      );
 
       // Handle HTTP 429 Too Many Requests using Retry-After header
       if (response.status === 429) {

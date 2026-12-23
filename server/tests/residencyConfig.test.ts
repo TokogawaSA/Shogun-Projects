@@ -138,6 +138,48 @@ describe('Phase 1 – South African POPIA Data Residency & Infrastructure Guardr
       const redisOpts = getRedisOptions(prodEnv);
       expect(redisOpts.tls).toEqual({ rejectUnauthorized: true });
     });
+
+    it('permits non-TLS opt-out ONLY for private/internal VPC hosts when ALLOW_INSECURE_INTERNAL_VPC=true', () => {
+      const composeEnv: NodeJS.ProcessEnv = {
+        NODE_ENV: 'production',
+        ALLOW_INSECURE_INTERNAL_VPC: 'true',
+        DB_HOST: 'pgbouncer',
+        DB_SSL: 'false',
+        REDIS_HOST: 'redis',
+        REDIS_TLS: 'false',
+      };
+      expect(getDatabasePoolConfig(composeEnv).ssl).toBe(false);
+      expect(getRedisSslConfig(composeEnv)).toBeUndefined();
+
+      // Public hosts MUST still enforce strict TLS even when ALLOW_INSECURE_INTERNAL_VPC=true
+      const publicEnv: NodeJS.ProcessEnv = {
+        NODE_ENV: 'production',
+        ALLOW_INSECURE_INTERNAL_VPC: 'true',
+        DB_HOST: 'pg.af-south-1.rds.amazonaws.com',
+        DB_SSL: 'false',
+        REDIS_HOST: 'redis.af-south-1.cache.amazonaws.com',
+        REDIS_TLS: 'false',
+      };
+      expect(getDatabasePoolConfig(publicEnv).ssl).toEqual({ rejectUnauthorized: true });
+      expect(getRedisSslConfig(publicEnv)).toEqual({ rejectUnauthorized: true });
+    });
+
+    it('blocks Cloudflare R2 endpoints by default and allows them only when ALLOW_R2_S3_ENDPOINT=true', () => {
+      const r2Env: NodeJS.ProcessEnv = {
+        NODE_ENV: 'production',
+        DATA_RESIDENCY_REGION: 'af-south-1',
+        ENFORCE_LOCAL_RESIDENCY: 'true',
+        DB_HOST: 'pg.af-south-1.rds.amazonaws.com',
+        REDIS_HOST: '10.0.1.10',
+        S3_REGION: 'af-south-1',
+        S3_ENDPOINT: 'https://account123.r2.cloudflarestorage.com',
+      };
+      expect(evaluateDataResidency(r2Env, { logWarnings: false }).compliant).toBe(false);
+      expect(
+        evaluateDataResidency({ ...r2Env, ALLOW_R2_S3_ENDPOINT: 'true' }, { logWarnings: false })
+          .compliant
+      ).toBe(true);
+    });
   });
 
   describe('Tenant-Isolated Object Storage & 15-Minute Pre-Signed URLs (storageService.ts)', () => {

@@ -5,8 +5,8 @@
     "semantic_hash": "39fcaa6fd7f6d4d670500978ca977562"
   },
   "package.json": {
-    "mtime": 1796567195.6663022,
-    "ast_hash": "53d25d0d89c01967388e337938dcd828",
+    "mtime": 1797893354.8606372,
+    "ast_hash": "f7512503ef0d3a204bd1df9aa5e2cb99",
     "semantic_hash": ""
   },
   "postcss.config.js": {
@@ -15,18 +15,18 @@
     "semantic_hash": "ef3ba2a81ba19f8ea5ddf625521e96f0"
   },
   "src/App.tsx": {
-    "mtime": 1797431366.7159488,
-    "ast_hash": "194d813140f433b7c43dc8c5909b8c35",
+    "mtime": 1798062914.9883823,
+    "ast_hash": "ab328a979bb90a3f96bf2f372398933c",
     "semantic_hash": ""
   },
   "src/components/Header.tsx": {
-    "mtime": 1796143481.7636764,
-    "ast_hash": "06b60628afca518eead54f20b081c94d",
+    "mtime": 1798062914.9614582,
+    "ast_hash": "13d70c785e42baf4a0de0a0423f1a02c",
     "semantic_hash": ""
   },
   "src/components/Sidebar.tsx": {
-    "mtime": 1796052959.3421774,
-    "ast_hash": "2a05f360c946f67390d02af83667f47a",
+    "mtime": 1798062914.9294696,
+    "ast_hash": "93fe3a984eeb677401cca89b98320a73",
     "semantic_hash": ""
   },
   "src/context/AuthContext.tsx": {
@@ -45,8 +45,8 @@
     "semantic_hash": ""
   },
   "src/modules/settings/SettingsHub.tsx": {
-    "mtime": 1796154346.3337607,
-    "ast_hash": "764f54eecfb55c80cf7fcef4981229e6",
+    "mtime": 1798062892.131025,
+    "ast_hash": "52d8ad13a36034d19433e9163149ee41",
     "semantic_hash": ""
   },
   "src/modules/settings/SettingsLayout.tsx": {
@@ -95,8 +95,8 @@
     "semantic_hash": ""
   },
   "src/modules/settings/components/SettingsSidebar.tsx": {
-    "mtime": 1796154343.3999226,
-    "ast_hash": "bc31a3c9e709e632cbc47fcf7a2aca36",
+    "mtime": 1798062891.8989327,
+    "ast_hash": "574740141964662786cb72799f96dca8",
     "semantic_hash": ""
   },
   "src/modules/settings/customization/AutoNumberingConfig.tsx": {
@@ -110,8 +110,8 @@
     "semantic_hash": ""
   },
   "src/modules/settings/customization/ModuleManagerView.tsx": {
-    "mtime": 1796052984.9898179,
-    "ast_hash": "b016120645d49ed66b4d2894f3b456b2",
+    "mtime": 1797880889.0331357,
+    "ast_hash": "d27b0f27a6f374729d5d9e0b4e3d25a1",
     "semantic_hash": ""
   },
   "src/modules/settings/customization/PicklistEditorModal.tsx": {
@@ -140,8 +140,8 @@
     "semantic_hash": ""
   },
   "src/modules/settings/views/SystemViews.tsx": {
-    "mtime": 1795733187.6116557,
-    "ast_hash": "bf5976682aaf558c4f1ae1ac9b8e6777",
+    "mtime": 1798062919.9401996,
+    "ast_hash": "963763f7724a4d319e750b9552cc42d3",
     "semantic_hash": ""
   },
   "src/pages/DashboardPage.tsx": {
@@ -160,18 +160,18 @@
     "semantic_hash": ""
   },
   "src/routes/settingsRoutes.tsx": {
-    "mtime": 1796568351.1439457,
-    "ast_hash": "fa04f11c8f77bd28b6b6f0edf3f4085f",
+    "mtime": 1798062892.222378,
+    "ast_hash": "c8ac5b466b5502a651345ac192812b3f",
     "semantic_hash": ""
   },
   "src/types/index.ts": {
-    "mtime": 1796567195.6978228,
-    "ast_hash": "d8ee6937fb62b1b143776e8f63acd3cb",
+    "mtime": 1798064742.0204952,
+    "ast_hash": "77532d05634f0663c54e0d91ab5bbbd1",
     "semantic_hash": ""
   },
   "src/types/settings.ts": {
-    "mtime": 1796154266.093884,
-    "ast_hash": "97d72967504f628c8590dad0da5c0f1a",
+    "mtime": 1798062867.7481613,
+    "ast_hash": "c1995c4667b8e41fd46409479d471e1d",
     "semantic_hash": ""
   },
   "src/vite-env.d.ts": {
@@ -180,9 +180,9 @@
     "semantic_hash": "0352474ba2918efe13895edbc3780d94"
   },
   "tailwind.config.js": {
-    "mtime": 1787336826.7918763,
-    "ast_hash": "b9bf7c404575f04da67f582e56a488e2",
-    "semantic_hash": "b9bf7c404575f04da67f582e56a488e2"
+    "mtime": 1798062851.782046,
+    "ast_hash": "853e83645a00a1ce0507704e21e57b39",
+    "semantic_hash": ""
   },
   "tsconfig.json": {
     "mtime": 1796568725.792289,
@@ -195,58 +195,58 @@
     "semantic_hash": ""
   },
   "server/package.json": {
-    "mtime": 1796567081.0635633,
-    "ast_hash": "9793074dafb6ee463fcb2b56b6ffa787",
+    "mtime": 1797893354.015241,
+    "ast_hash": "0acda40fdf432e72e991c1e1210f186f",
     "semantic_hash": ""
   },
   "server/server.js": {
-    "mtime": 1793361141.8449755,
-    "ast_hash": "fa4bb9cc11c5069ca91a72a9414654ef",
+    "mtime": 1797897734.7365851,
+    "ast_hash": "c53423793b40a3b6013a22536f8a37d6",
     "semantic_hash": ""
   },
   "server/src/app.ts": {
-    "mtime": 1797431366.4515364,
-    "ast_hash": "8e6db2ba40e1c7da7f8970c751f7a4b0",
+    "mtime": 1797896826.0596073,
+    "ast_hash": "be1d5c676a7cf1964752b918a5a73990",
     "semantic_hash": ""
   },
   "server/src/config/db.ts": {
-    "mtime": 1795535738.4566033,
-    "ast_hash": "c77d6071fa046e19370a7afe453de67f",
+    "mtime": 1797896675.812715,
+    "ast_hash": "17252c922e40ab43565c5d76ac7589e4",
     "semantic_hash": ""
   },
   "server/src/controllers/authController.ts": {
-    "mtime": 1793042262.5167935,
-    "ast_hash": "dbe299f6be113abd2c586053904bc4d1",
+    "mtime": 1797896740.36024,
+    "ast_hash": "4b299309520a6912027fc0a912e238f3",
     "semantic_hash": ""
   },
   "server/src/controllers/catalogController.ts": {
-    "mtime": 1796568091.553039,
-    "ast_hash": "58008e3b74c771707e82e0bd6afbc2bb",
+    "mtime": 1797896778.5952232,
+    "ast_hash": "cc13bee9be85c41cbecd6274521482ee",
     "semantic_hash": ""
   },
   "server/src/controllers/crmController.ts": {
-    "mtime": 1795732914.1556861,
-    "ast_hash": "77029f741fea16dc435af90e05782974",
+    "mtime": 1798066873.844484,
+    "ast_hash": "8e4139d3b8e2b5e22aeade136d126f08",
     "semantic_hash": ""
   },
   "server/src/controllers/cronController.ts": {
-    "mtime": 1796567732.039853,
-    "ast_hash": "a025b2ab7a9221ae0b174b34c2a43ffc",
+    "mtime": 1797896740.8127785,
+    "ast_hash": "dc258791b777ad8f28c88a9cfffb032c",
     "semantic_hash": ""
   },
   "server/src/controllers/ppmController.ts": {
-    "mtime": 1796568145.6543205,
-    "ast_hash": "fc0d1d0c42bd62ab76bb29ee04e87f94",
+    "mtime": 1797897012.7824218,
+    "ast_hash": "305221cae8656cc3fc43b9d8ebaecf19",
     "semantic_hash": ""
   },
   "server/src/controllers/projectController.ts": {
-    "mtime": 1795732915.291685,
-    "ast_hash": "9a727fa1ad81486772561c49f62fd9c4",
+    "mtime": 1798066873.5560637,
+    "ast_hash": "0042a00d42293b7ed01110b96eafbc6b",
     "semantic_hash": ""
   },
   "server/src/middleware/auth.ts": {
-    "mtime": 1796567731.8681884,
-    "ast_hash": "35a6106637b1a04b1e4fc8faa45b32f5",
+    "mtime": 1797896740.134893,
+    "ast_hash": "f6cca21d02efcdad875236605cec84c8",
     "semantic_hash": ""
   },
   "server/src/routes/authRoutes.ts": {
@@ -255,14 +255,14 @@
     "semantic_hash": "cbb0d699e6b43931c0c8dad4ad75887f"
   },
   "server/src/routes/catalogRoutes.ts": {
-    "mtime": 1795649669.36349,
-    "ast_hash": "ab502e8a1e835edaecf8a02dcf3a1689",
+    "mtime": 1797878476.4163313,
+    "ast_hash": "64646d5855f9647e88d7f0b11897d534",
     "semantic_hash": ""
   },
   "server/src/routes/crmRoutes.ts": {
-    "mtime": 1787439719.883801,
-    "ast_hash": "49f287a8ab6167ca0521ecb42789c0a1",
-    "semantic_hash": "49f287a8ab6167ca0521ecb42789c0a1"
+    "mtime": 1797880677.406376,
+    "ast_hash": "8b558bddce0a3d34109a5dfc6a9b18cf",
+    "semantic_hash": ""
   },
   "server/src/routes/cronRoutes.ts": {
     "mtime": 1787439775.9587862,
@@ -280,8 +280,8 @@
     "semantic_hash": ""
   },
   "server/src/server.ts": {
-    "mtime": 1796567530.4310327,
-    "ast_hash": "cccd35def5f1a0340fd7f77a4ec9d3d4",
+    "mtime": 1797893353.8171844,
+    "ast_hash": "8b484fdb7ffca5691770cb7f47cb0bba",
     "semantic_hash": ""
   },
   "server/src/types/auth.ts": {
@@ -295,23 +295,23 @@
     "semantic_hash": ""
   },
   "src/modules/catalog/CatalogListView.tsx": {
-    "mtime": 1795650389.9432964,
-    "ast_hash": "16ed4bc04df776948b98aa009b8efda6",
+    "mtime": 1797878648.5567777,
+    "ast_hash": "49d6b613f2de4ab7cf0a21d4ef4e0263",
     "semantic_hash": ""
   },
   "src/modules/catalog/ProductModal.tsx": {
-    "mtime": 1796055750.109609,
-    "ast_hash": "f207cd26d5796876d192222d439fb320",
+    "mtime": 1797602680.62643,
+    "ast_hash": "4635465ef443f18746c33dc9ff5c03c6",
     "semantic_hash": ""
   },
   "src/modules/catalog/hooks/useCatalog.ts": {
-    "mtime": 1791407228.2458465,
-    "ast_hash": "424db36ca0afc099a7746b22fdb49343",
+    "mtime": 1797878594.8081334,
+    "ast_hash": "c38725270aeda77112672f980dfab8c1",
     "semantic_hash": ""
   },
   "src/modules/catalog/lineItems/LineItemEditor.tsx": {
-    "mtime": 1796145069.7585495,
-    "ast_hash": "541218da0d75da1c49910892ba076a8c",
+    "mtime": 1797876498.0867195,
+    "ast_hash": "601cb5a1b517c698c818436cfdfe5e0d",
     "semantic_hash": ""
   },
   "src/modules/crm/components/ConvertLeadModal.tsx": {
@@ -335,8 +335,8 @@
     "semantic_hash": ""
   },
   "src/modules/crm/components/EntityLookupModal.tsx": {
-    "mtime": 1795727796.104296,
-    "ast_hash": "1c2533518c07d02b88f16756e46f7043",
+    "mtime": 1798064742.6629093,
+    "ast_hash": "9dcdbe8b9dec556cf86d051caba76f4b",
     "semantic_hash": ""
   },
   "src/modules/crm/components/EntitySummaryWidget.tsx": {
@@ -355,8 +355,8 @@
     "semantic_hash": ""
   },
   "src/modules/crm/components/RelatedListsNav.tsx": {
-    "mtime": 1796141174.7314222,
-    "ast_hash": "0aa9c07b9294e6f984194f3ae66b6581",
+    "mtime": 1798066874.380822,
+    "ast_hash": "47b6e0843f1b8b9e7be699bb003049e0",
     "semantic_hash": ""
   },
   "src/modules/crm/hooks/useEntityRecord.ts": {
@@ -385,13 +385,13 @@
     "semantic_hash": ""
   },
   "src/routes/catalogRoutes.tsx": {
-    "mtime": 1796568351.0110798,
-    "ast_hash": "aac3b46509819f62613b7ce84895744d",
+    "mtime": 1797876459.3307862,
+    "ast_hash": "ad0ff898d247bd42c6f3c56d9841b363",
     "semantic_hash": ""
   },
   "src/routes/crmRoutes.tsx": {
-    "mtime": 1796568350.9714768,
-    "ast_hash": "308b4ad8b35a27061a2f64ef25b68373",
+    "mtime": 1797880694.027782,
+    "ast_hash": "712e27b9dfa7cc0b8a2c29b8c8101a68",
     "semantic_hash": ""
   },
   "src/routes/ppmRoutes.tsx": {
@@ -405,18 +405,18 @@
     "semantic_hash": ""
   },
   "src/types/catalogAndProjects.ts": {
-    "mtime": 1795650402.0974705,
-    "ast_hash": "2b52374146da0efec6252a8b94d81d58",
+    "mtime": 1798064741.8340676,
+    "ast_hash": "9bf73a2311a3702a3fc1f0ef72781bab",
     "semantic_hash": ""
   },
   "src/types/crmEntities.ts": {
-    "mtime": 1795727799.8253555,
-    "ast_hash": "e6ac143aa18b9d3d2cba0ca261eaf59e",
+    "mtime": 1797880756.1362731,
+    "ast_hash": "dd1f2c4f9944292e7dd46f79f73615e1",
     "semantic_hash": ""
   },
   ".agents/CONTEXT.md": {
-    "mtime": 1787740925.3452003,
-    "ast_hash": "4de8ff6c8a03456ffc6bff5f1cce2497",
+    "mtime": 1797897166.8564205,
+    "ast_hash": "8c1e376309aa7dd2aeecb396031b8fb7",
     "semantic_hash": ""
   },
   ".agents/rules/graphify.md": {
@@ -430,28 +430,28 @@
     "semantic_hash": ""
   },
   "index.html": {
-    "mtime": 1796567786.0171828,
-    "ast_hash": "03e7e6b186d594db0232a13c7ef9384b",
+    "mtime": 1798062828.651801,
+    "ast_hash": "a9dea51d3f0f2d904fbfccb5e0249707",
     "semantic_hash": ""
   },
   "scripts/package-cpanel.js": {
-    "mtime": 1796567084.8391516,
-    "ast_hash": "17cffa2faabe262aa9dc4b38e32c9b43",
+    "mtime": 1797897735.5317712,
+    "ast_hash": "7816a9b5179acb458f3d3248936e0e70",
     "semantic_hash": ""
   },
   "server/scripts/cron-trigger.sh": {
-    "mtime": 1796567732.183354,
-    "ast_hash": "66def285e46bd8f7c0baff215796dc34",
+    "mtime": 1797897735.2775633,
+    "ast_hash": "011d924fbffa0649af409e476b85bdd3",
     "semantic_hash": ""
   },
   "server/scripts/migrate.js": {
-    "mtime": 1796567410.1988778,
-    "ast_hash": "9bc567103ad6620d25e5982b0c1a1fc5",
+    "mtime": 1797897734.793923,
+    "ast_hash": "f34a715f2542a9cd10061ec6f1ddbe21",
     "semantic_hash": ""
   },
   "server/src/config/redis.ts": {
-    "mtime": 1796567409.760831,
-    "ast_hash": "c487f18620b30e48af3611512d413d32",
+    "mtime": 1797896676.079441,
+    "ast_hash": "2c65464ca1dafabaab41fcc635d692ec",
     "semantic_hash": ""
   },
   "server/src/queues/index.ts": {
@@ -460,13 +460,13 @@
     "semantic_hash": ""
   },
   "server/src/services/dealService.ts": {
-    "mtime": 1795732920.2240674,
-    "ast_hash": "8137b5d38dcb20fb41fedd6660d39f1f",
+    "mtime": 1798066810.6616914,
+    "ast_hash": "fd1157cc89c92fb5210a109603bc178b",
     "semantic_hash": ""
   },
   "server/src/services/taskService.ts": {
-    "mtime": 1795732920.9540622,
-    "ast_hash": "0daf4cc3e93733b0b00341be8437e127",
+    "mtime": 1798064722.1923263,
+    "ast_hash": "0fc001ec6046d67da839b60dcfcdfc55",
     "semantic_hash": ""
   },
   "server/src/utils/tenantTx.ts": {
@@ -475,8 +475,8 @@
     "semantic_hash": ""
   },
   "server/src/workers/emailWorker.ts": {
-    "mtime": 1797431352.5707026,
-    "ast_hash": "a189c63664cfea6064dcea730f332c4f",
+    "mtime": 1797896825.384402,
+    "ast_hash": "fc0a8f303931ee86f18fd9fcabb62a93",
     "semantic_hash": ""
   },
   "server/src/workers/healthCheckWorker.ts": {
@@ -485,18 +485,18 @@
     "semantic_hash": ""
   },
   "server/src/workers/index.ts": {
-    "mtime": 1796567530.4961696,
-    "ast_hash": "f774799c7ce735a7603e80448c97a282",
+    "mtime": 1797893342.566504,
+    "ast_hash": "9e88748f98c811ab0bde785daf2d440e",
     "semantic_hash": ""
   },
   "server/src/workers/workflowWorker.ts": {
-    "mtime": 1796567577.3289466,
-    "ast_hash": "e3f70335741714407d6f46dd33e08188",
+    "mtime": 1797896869.2099068,
+    "ast_hash": "70d6843bdfc5027dc6d1573c4493e348",
     "semantic_hash": ""
   },
   "server/src/controllers/settingsController.ts": {
-    "mtime": 1797431447.6866696,
-    "ast_hash": "23a323c9dd89d18bebeb5cdf1567dc39",
+    "mtime": 1798062867.8324847,
+    "ast_hash": "eda67e6a032edf370a9914d06c49d7c8",
     "semantic_hash": ""
   },
   "server/src/mcp/crmTools.ts": {
@@ -515,23 +515,23 @@
     "semantic_hash": ""
   },
   "server/src/socket.ts": {
-    "mtime": 1797431306.538641,
-    "ast_hash": "b942b843a6dbfbc34c815b369140edbc",
+    "mtime": 1797896740.6153004,
+    "ast_hash": "db4a0dcf482966148398026a4cab9fdf",
     "semantic_hash": ""
   },
   "ecosystem.config.cjs": {
-    "mtime": 1796567196.1871066,
-    "ast_hash": "5fd2561502c9f13165143f229baccdf5",
+    "mtime": 1797897733.1071348,
+    "ast_hash": "118cac5b81257b495a6edd52c604c85c",
     "semantic_hash": ""
   },
   "server/src/controllers/hierarchyController.ts": {
-    "mtime": 1793360883.9856083,
-    "ast_hash": "78fc5eeddf4f99a17e88cc2226c477ce",
+    "mtime": 1797897037.712359,
+    "ast_hash": "1c7b346e31dad9f23a68807ec681911b",
     "semantic_hash": ""
   },
   "server/src/controllers/projectManagementController.ts": {
-    "mtime": 1796568027.2850287,
-    "ast_hash": "5891d069c4062dfc9e9e5e2d6c619e66",
+    "mtime": 1797897025.72701,
+    "ast_hash": "813cd33974215a85b50a6b94ce37bada",
     "semantic_hash": ""
   },
   "server/src/routes/hierarchyRoutes.ts": {
@@ -590,14 +590,14 @@
     "semantic_hash": ""
   },
   "src/pages/LoginPage.tsx": {
-    "mtime": 1795639297.733114,
-    "ast_hash": "0dc265a7b55a0d8844acea208f41f577",
+    "mtime": 1798062915.0703125,
+    "ast_hash": "814706be477d05bebf63b0b6cf4bce89",
     "semantic_hash": ""
   },
   "src/pages/RegisterPage.tsx": {
-    "mtime": 1788278928.5288255,
-    "ast_hash": "48d6ecae1caed9b4d35075171c97a34d",
-    "semantic_hash": "48d6ecae1caed9b4d35075171c97a34d"
+    "mtime": 1798062915.1118615,
+    "ast_hash": "0c771503e27463705d60dc6c12efecc3",
+    "semantic_hash": ""
   },
   "src/routes/projectManagementRoutes.tsx": {
     "mtime": 1796568351.0474255,
@@ -610,8 +610,8 @@
     "semantic_hash": ""
   },
   "server/src/controllers/aecProjectController.ts": {
-    "mtime": 1796568145.7973201,
-    "ast_hash": "61fbc1807a212b45f4ef6fcc421a07d1",
+    "mtime": 1797897002.9429603,
+    "ast_hash": "1ec3688a1fcb4158b59a9cf9b9d52696",
     "semantic_hash": ""
   },
   "shogun_projects_system_specification.md": {
@@ -620,8 +620,8 @@
     "semantic_hash": ""
   },
   "src/modules/projects/ProjectWorkspace.tsx": {
-    "mtime": 1797542310.9462614,
-    "ast_hash": "ea309f8a4e675aea80a96b8686cc054f",
+    "mtime": 1798064783.6685128,
+    "ast_hash": "3df43ea444b5aba00744d11abe4f777f",
     "semantic_hash": ""
   },
   "server/src/controllers/formController.ts": {
@@ -635,8 +635,8 @@
     "semantic_hash": ""
   },
   "server/src/services/formRoutingService.ts": {
-    "mtime": 1796598864.5599787,
-    "ast_hash": "3a77635b6659be1bc1192f95f5f3c82e",
+    "mtime": 1797897383.834529,
+    "ast_hash": "890964f95bc5dcf9b15590bfa2c4cafe",
     "semantic_hash": ""
   },
   "server/src/utils/formConditionalEngine.ts": {
@@ -650,8 +650,8 @@
     "semantic_hash": ""
   },
   "src/modules/projects/components/CreateTaskModal.tsx": {
-    "mtime": 1796055752.1406572,
-    "ast_hash": "6106b8b7630a4391910a17e7fa8cf2c8",
+    "mtime": 1798064783.2856982,
+    "ast_hash": "9d9d03d4496fe8aadcb5c593e0e1439c",
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectBoard.tsx": {
@@ -665,8 +665,8 @@
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectOverview.tsx": {
-    "mtime": 1796055408.1251717,
-    "ast_hash": "56280928c4125ba26b13096873a387a2",
+    "mtime": 1797605920.1335304,
+    "ast_hash": "0deae3cd3bf88a8a6b1b7c23d8c84df3",
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectTaskList.tsx": {
@@ -675,18 +675,18 @@
     "semantic_hash": ""
   },
   "src/modules/projects/components/TaskDetailModal.tsx": {
-    "mtime": 1796567878.0500534,
-    "ast_hash": "9f17302cac5b82ec43e406341e791a96",
+    "mtime": 1798066006.6681275,
+    "ast_hash": "06faf5c7d915080f4e382f49a2a2b93c",
     "semantic_hash": ""
   },
   "src/modules/projects/services/projectService.ts": {
-    "mtime": 1797542210.3137388,
-    "ast_hash": "98913bce75f54d0dd7e26211d3691809",
+    "mtime": 1798064742.4865727,
+    "ast_hash": "c0cf5cb2f5d94b7a081d06122fc45751",
     "semantic_hash": ""
   },
   "src/modules/projects/types.ts": {
-    "mtime": 1797543582.432919,
-    "ast_hash": "0e5ca143466b47aac14a6ec2b51982f0",
+    "mtime": 1798064741.6156032,
+    "ast_hash": "9ca2a609fc4b7e22fc45265b46faf6f8",
     "semantic_hash": ""
   },
   "src/modules/settings/forms/FormSubmissionsModal.tsx": {
@@ -705,8 +705,8 @@
     "semantic_hash": ""
   },
   "src/pages/PublicWebFormPage.tsx": {
-    "mtime": 1796597512.108016,
-    "ast_hash": "b3a66617f66175abd45815f6ef81a707",
+    "mtime": 1798062925.7728703,
+    "ast_hash": "67171db32fe5c78bd179c96e80f8afc5",
     "semantic_hash": ""
   },
   "src/services/formService.ts": {
@@ -730,8 +730,8 @@
     "semantic_hash": ""
   },
   "server/src/controllers/bookingController.ts": {
-    "mtime": 1795732910.7784152,
-    "ast_hash": "3b5fdcf2cf71c8a14d42a720a32fb2ab",
+    "mtime": 1797897025.4762294,
+    "ast_hash": "6ad53779cd2823933d0b2e92c355a3e4",
     "semantic_hash": ""
   },
   "server/src/routes/bookingRoutes.ts": {
@@ -765,8 +765,8 @@
     "semantic_hash": ""
   },
   "server/src/workers/socialWorker.ts": {
-    "mtime": 1796567577.305125,
-    "ast_hash": "a00ff89b921015803f7318bf59e41169",
+    "mtime": 1797896824.9604743,
+    "ast_hash": "2dab28a57a1aedf9bf69e8a0582002c7",
     "semantic_hash": ""
   },
   "src/modules/scheduler/components/AvailabilitySettings.tsx": {
@@ -855,8 +855,8 @@
     "semantic_hash": ""
   },
   "src/pages/PublicBookingPage.tsx": {
-    "mtime": 1793033150.8234885,
-    "ast_hash": "7acf549e58c8da7caad3a1ddd2314f31",
+    "mtime": 1798062932.0831704,
+    "ast_hash": "7d8657530d3942d5453dfb3df4255bac",
     "semantic_hash": ""
   },
   "src/types/social.ts": {
@@ -865,8 +865,8 @@
     "semantic_hash": ""
   },
   "public/favicon.svg": {
-    "mtime": 1792414088.048816,
-    "ast_hash": "6e392860a9b125dec43992f356932438",
+    "mtime": 1798062828.3709145,
+    "ast_hash": "131dba032f707e551786507bbfad7efd",
     "semantic_hash": ""
   },
   "public/vite.svg": {
@@ -885,13 +885,13 @@
     "semantic_hash": ""
   },
   "server/src/config/env.ts": {
-    "mtime": 1796144653.7196925,
-    "ast_hash": "ab91c3f3352ea2e103222bdf05294c88",
+    "mtime": 1797896675.6759062,
+    "ast_hash": "ffb2d5bc2aa43ad438132b78179e7f6a",
     "semantic_hash": ""
   },
   "server/src/routes/healthRoutes.ts": {
-    "mtime": 1796568027.1414423,
-    "ast_hash": "82e22bf1d839e93e3fcb46cf64c52218",
+    "mtime": 1797896825.6262722,
+    "ast_hash": "17437dd9da6b55fc9286772c4b403252",
     "semantic_hash": ""
   },
   "server/src/services/storageService.ts": {
@@ -905,8 +905,8 @@
     "semantic_hash": ""
   },
   "server/tests/residencyConfig.test.ts": {
-    "mtime": 1795535466.0713198,
-    "ast_hash": "ea9274eefd3ba03c5bc8444f7565bedf",
+    "mtime": 1797896842.9914863,
+    "ast_hash": "6eed7236c55e4098342e1f5aef53b37e",
     "semantic_hash": ""
   },
   "server/tsconfig.typecheck.json": {
@@ -920,8 +920,8 @@
     "semantic_hash": ""
   },
   "docker-compose.sa.yml": {
-    "mtime": 1797431352.7966726,
-    "ast_hash": "3b968b625c6fec08ca9f9a2dca1fdcd9",
+    "mtime": 1797897733.4307737,
+    "ast_hash": "58f10914b1ddbbd3282c41ff85b7aee4",
     "semantic_hash": ""
   },
   "server/prisma/migrations/00000000000000_baseline/migration.sql": {
@@ -945,8 +945,8 @@
     "semantic_hash": ""
   },
   "server/src/services/popiaDsrService.ts": {
-    "mtime": 1796139186.611164,
-    "ast_hash": "0f42f7653d9c3b23132efd3741003aa2",
+    "mtime": 1797897416.8477082,
+    "ast_hash": "7421caa8ff6ecfa3984c3825bf4d38d2",
     "semantic_hash": ""
   },
   "server/src/utils/popiaTenantRls.ts": {
@@ -1005,8 +1005,8 @@
     "semantic_hash": ""
   },
   "src/modules/catalog/QuoteBuilder.tsx": {
-    "mtime": 1795650391.6716266,
-    "ast_hash": "e9de2ae4b3d539f35618ef09c8b1d58b",
+    "mtime": 1797876654.4628704,
+    "ast_hash": "b0e77cf7135265f47304147c8c1a088b",
     "semantic_hash": ""
   },
   "src/modules/crm/components/SaComplianceBadgeBar.tsx": {
@@ -1030,8 +1030,8 @@
     "semantic_hash": ""
   },
   "server/src/services/peachPaymentsService.ts": {
-    "mtime": 1796567877.9532459,
-    "ast_hash": "2a71d1a7fcddfdd27a722443361836d4",
+    "mtime": 1797896801.1188924,
+    "ast_hash": "cd5be873640a1956e57ca3dd374143d3",
     "semantic_hash": ""
   },
   "server/src/workers/accountingSyncWorker.ts": {
@@ -1060,13 +1060,13 @@
     "semantic_hash": ""
   },
   "server/src/modules/accounting/SageSouthAfricaAdapter.ts": {
-    "mtime": 1795542161.745104,
-    "ast_hash": "8630b543c67b1bee489cd8f209fac787",
+    "mtime": 1797896801.4177618,
+    "ast_hash": "b4dcd6455fd8f66295e6ae4d440597ca",
     "semantic_hash": ""
   },
   "server/src/modules/accounting/XeroAdapter.ts": {
-    "mtime": 1795542163.7855673,
-    "ast_hash": "1460490b5178c12f2e4f750a7058d4c5",
+    "mtime": 1797896801.6313126,
+    "ast_hash": "fc5a30ec9c2df7aea891dd9712d40a5e",
     "semantic_hash": ""
   },
   "server/src/modules/accounting/accountingCrypto.ts": {
@@ -1160,8 +1160,8 @@
     "semantic_hash": ""
   },
   "src/modules/catalog/invoices/InvoiceSystemView.tsx": {
-    "mtime": 1795732930.0251203,
-    "ast_hash": "c3e98823e19197dfa92a0700be752f7e",
+    "mtime": 1797604521.4911275,
+    "ast_hash": "4e295b14319c7e8045d8d91051123a35",
     "semantic_hash": ""
   },
   "src/modules/catalog/invoices/RecordPaymentModal.tsx": {
@@ -1190,8 +1190,8 @@
     "semantic_hash": ""
   },
   "server/src/services/customizationService.ts": {
-    "mtime": 1796594017.3781228,
-    "ast_hash": "d9df72f682660799f0a3ec13e32d0f80",
+    "mtime": 1798062867.7952397,
+    "ast_hash": "03a93d7b6524fa8b375b6d44a43a7ad9",
     "semantic_hash": ""
   },
   "src/components/common/ModuleCustomFieldsSection.tsx": {
@@ -1200,13 +1200,13 @@
     "semantic_hash": ""
   },
   "src/config/moduleRegistry.ts": {
-    "mtime": 1797539926.5126512,
-    "ast_hash": "dd93cb8bc51c344fb9f45ef3f23a3786",
+    "mtime": 1798064742.2315688,
+    "ast_hash": "5abd07cab49604374d1aabc9b7d14f82",
     "semantic_hash": ""
   },
   "src/context/SettingsContext.tsx": {
-    "mtime": 1796568450.5683012,
-    "ast_hash": "67f794a1ea250c91f2f4d593b4915886",
+    "mtime": 1798062867.8638191,
+    "ast_hash": "edcfeb301c65d52a2cd53fada57d4541",
     "semantic_hash": ""
   },
   "server/prisma/migrations/20261128160500_add_ecommerce_sync_module/migration.sql": {
@@ -1220,13 +1220,13 @@
     "semantic_hash": ""
   },
   "server/src/modules/ecommerce/adapters/ShopifyAdapter.ts": {
-    "mtime": 1795874694.3407316,
-    "ast_hash": "9890af64aa2acba7b5977fb8c22f67bc",
+    "mtime": 1797896839.4691272,
+    "ast_hash": "876eddc758f92e3a0cc068fc014aec3c",
     "semantic_hash": ""
   },
   "server/src/modules/ecommerce/adapters/WooCommerceAdapter.ts": {
-    "mtime": 1795874696.0332353,
-    "ast_hash": "1366fb4a58e9bdf5172c4221bed9d634",
+    "mtime": 1797896839.6328137,
+    "ast_hash": "07ff60d48f8096f494c4022f7301a549",
     "semantic_hash": ""
   },
   "server/src/modules/ecommerce/adapters/index.ts": {
@@ -1265,8 +1265,8 @@
     "semantic_hash": ""
   },
   "server/src/services/projectTemplateService.ts": {
-    "mtime": 1797543515.7506163,
-    "ast_hash": "be6d0df58dccb37e9d7568aeeffb26bd",
+    "mtime": 1798066874.1187806,
+    "ast_hash": "584d2e023c3f7b3350a9977fdb123e2d",
     "semantic_hash": ""
   },
   "src/modules/projects/components/ProjectTemplateEditorModal.tsx": {
@@ -1290,8 +1290,8 @@
     "semantic_hash": ""
   },
   "server/tests/rlsIsolationGate.test.ts": {
-    "mtime": 1796139603.9831164,
-    "ast_hash": "0e847aaa4753aa582139330f8d3b1f3a",
+    "mtime": 1797896869.7629397,
+    "ast_hash": "7fbd83077d7c920adc97ed343adcf289",
     "semantic_hash": ""
   },
   "server/prisma/migrations/20261201174500_add_mcp_ai_metering_and_quotas/migration.sql": {
@@ -1325,8 +1325,8 @@
     "semantic_hash": ""
   },
   "server/src/modules/emailExchange/adapters.ts": {
-    "mtime": 1796140928.4452348,
-    "ast_hash": "3090ca90c3ed84fcd05673776b035211",
+    "mtime": 1797896839.2299647,
+    "ast_hash": "3f5de05979fe062981a6ae7274699ad0",
     "semantic_hash": ""
   },
   "server/src/modules/emailExchange/emailCrypto.ts": {
@@ -1355,8 +1355,8 @@
     "semantic_hash": ""
   },
   "server/src/workers/emailSyncWorker.ts": {
-    "mtime": 1796567577.218364,
-    "ast_hash": "8b6d3d19a92046f1a05b14aedf1726c3",
+    "mtime": 1797896825.157182,
+    "ast_hash": "d76eb1f6d10636651e7e6f9d4133bdc0",
     "semantic_hash": ""
   },
   "server/tests/emailExchange.test.ts": {
@@ -1395,8 +1395,8 @@
     "semantic_hash": ""
   },
   "src/modules/portal/ClientPortalLayout.tsx": {
-    "mtime": 1796142347.5204563,
-    "ast_hash": "3b65567d22588302e83753db49753c42",
+    "mtime": 1798062919.7077515,
+    "ast_hash": "3cc90bb1e477be8f9c843569ce05e335",
     "semantic_hash": ""
   },
   "src/modules/portal/PortalApprovalsView.tsx": {
@@ -1470,18 +1470,18 @@
     "semantic_hash": ""
   },
   "server/src/modules/whatsapp/whatsappService.ts": {
-    "mtime": 1796144810.8493996,
-    "ast_hash": "c834cb308588e9ad0fe4f46c166a0913",
+    "mtime": 1797896777.7374883,
+    "ast_hash": "94cef8bf538350364708b95ecd9ed6b4",
     "semantic_hash": ""
   },
   "server/src/routes/whatsappWebhookRoutes.ts": {
-    "mtime": 1796567732.0756156,
-    "ast_hash": "22e3a586752d2ff56dfe9c0f3bec8ed3",
+    "mtime": 1797896777.4981346,
+    "ast_hash": "d3ca7f1f039a6ee2c78b93b7f10036fe",
     "semantic_hash": ""
   },
   "server/src/workers/whatsappWorker.ts": {
-    "mtime": 1796567577.0534434,
-    "ast_hash": "d5558795899bac721d0ed2d9088fca12",
+    "mtime": 1797896777.9962585,
+    "ast_hash": "de9f79deb2587265d9c6b9974142bb06",
     "semantic_hash": ""
   },
   "server/tests/whatsappWebhook.test.ts": {
@@ -1490,8 +1490,8 @@
     "semantic_hash": ""
   },
   "src/components/SendViaWhatsAppButton.tsx": {
-    "mtime": 1796568450.8756735,
-    "ast_hash": "bdacb390cfeaabbffc5aa41159056f65",
+    "mtime": 1797604430.2959259,
+    "ast_hash": "80bc32cd336507a2e7664b2f1f0e2a2e",
     "semantic_hash": ""
   },
   "src/modules/settings/communication/SocialPlatformsConfig.tsx": {
@@ -1552,6 +1552,126 @@
   "vitest.config.ts": {
     "mtime": 1796567081.1228783,
     "ast_hash": "fb8ae5b57e4f2ae5d0ec7d9c67e18c1b",
+    "semantic_hash": ""
+  },
+  "src/modules/catalog/components/SendDocumentEmailModal.tsx": {
+    "mtime": 1797604430.3972926,
+    "ast_hash": "e2ff11d1c8b811b77aef9499db3ea323",
+    "semantic_hash": ""
+  },
+  "src/modules/catalog/CatalogCsvImportModal.tsx": {
+    "mtime": 1797879381.6070945,
+    "ast_hash": "ea09eb7f2e92647475d4b5a5a08de04e",
+    "semantic_hash": ""
+  },
+  "src/modules/catalog/utils/catalogCsv.test.ts": {
+    "mtime": 1797896722.7825167,
+    "ast_hash": "6385c2a812807b707f0be9f2c4dcf55f",
+    "semantic_hash": ""
+  },
+  "src/modules/catalog/utils/catalogCsv.ts": {
+    "mtime": 1797896722.5781815,
+    "ast_hash": "1b37bd43c24274e48404b2c51ff1da55",
+    "semantic_hash": ""
+  },
+  "server/prisma/migrations/20261221211500_add_crm_documents/migration.sql": {
+    "mtime": 1797896741.0029378,
+    "ast_hash": "8889b7b86a038e87630feb5044f72b27",
+    "semantic_hash": ""
+  },
+  "server/src/controllers/crmDocumentController.ts": {
+    "mtime": 1797896777.4122684,
+    "ast_hash": "e8fdb1dc0934fabf86a3eb49a87a551c",
+    "semantic_hash": ""
+  },
+  "src/modules/crm/components/ContextualDocumentationPanel.tsx": {
+    "mtime": 1797880818.584229,
+    "ast_hash": "87d4f53fc8f6b24c8b0dfa6a66d5cf98",
+    "semantic_hash": ""
+  },
+  "src/modules/crm/components/DocumentModal.tsx": {
+    "mtime": 1797880889.5265772,
+    "ast_hash": "18a9f4533b87db0ae5c838d3b150ed1f",
+    "semantic_hash": ""
+  },
+  "src/modules/crm/pages/DocumentationListView.tsx": {
+    "mtime": 1797880818.7526615,
+    "ast_hash": "74bf6c1035b9faa168759e79d68ed151",
+    "semantic_hash": ""
+  },
+  "src/modules/crm/services/crmDocumentService.ts": {
+    "mtime": 1797880756.3306177,
+    "ast_hash": "dac3edda89f040d04cc67076bbc6d329",
+    "semantic_hash": ""
+  },
+  "server/src/config/cors.ts": {
+    "mtime": 1797896693.6172965,
+    "ast_hash": "459619435227289a2d040daedf1ec067",
+    "semantic_hash": ""
+  },
+  "server/src/index.ts": {
+    "mtime": 1797896825.8498938,
+    "ast_hash": "73fa344760cb2ff9d32cf192d7cc0853",
+    "semantic_hash": ""
+  },
+  "server/tests/unifiedStaticServing.test.ts": {
+    "mtime": 1797893378.7534447,
+    "ast_hash": "5a280d9cabc652df4b38af6aa67eeca5",
+    "semantic_hash": ""
+  },
+  "server/prisma/migrations/20261222014500_harden_rls_uuid_policies/migration.sql": {
+    "mtime": 1797896741.2284632,
+    "ast_hash": "53de9643cf2d05f84ed29a68094d9671",
+    "semantic_hash": ""
+  },
+  "server/src/infra/httpTimeout.ts": {
+    "mtime": 1797896675.1818702,
+    "ast_hash": "9dd644b6ab05bef15fa5006c6a9348cd",
+    "semantic_hash": ""
+  },
+  "server/src/infra/logger.ts": {
+    "mtime": 1797896675.4136274,
+    "ast_hash": "54df5a3b2469ef2c9037a8b4b6cf875b",
+    "semantic_hash": ""
+  },
+  "server/tests/deploymentScope.test.ts": {
+    "mtime": 1797897901.8590875,
+    "ast_hash": "cbebea32333da5cb71806dd89e56f60c",
+    "semantic_hash": ""
+  },
+  "src/components/NuSuiteLogo.tsx": {
+    "mtime": 1798062891.831705,
+    "ast_hash": "8f81b3f30feaa8641029b701dced33ff",
+    "semantic_hash": ""
+  },
+  "src/context/ThemeContext.tsx": {
+    "mtime": 1798062851.8499956,
+    "ast_hash": "2450325a076750f3cea9520163dfd83b",
+    "semantic_hash": ""
+  },
+  "src/modules/settings/views/AppearanceView.tsx": {
+    "mtime": 1798062891.8604648,
+    "ast_hash": "f6e9be5ad1afcd32e8970ed6b41f3fb5",
+    "semantic_hash": ""
+  },
+  "public/nu-suite-logo.png": {
+    "mtime": 1798062353.7001364,
+    "ast_hash": "7975d0e7e06dc3f97818206ae1fce695",
+    "semantic_hash": ""
+  },
+  "server/prisma/migrations/20261224002500_add_task_account_contact_links/migration.sql": {
+    "mtime": 1798064688.0431502,
+    "ast_hash": "0d1eb73dbb94d7bec1fca7a231a0b715",
+    "semantic_hash": ""
+  },
+  "server/tests/taskCrmLinks.test.ts": {
+    "mtime": 1798064806.1646228,
+    "ast_hash": "4408de7d824e885689ee98bf9231aeec",
+    "semantic_hash": ""
+  },
+  "server/tests/dealProjectLink.test.ts": {
+    "mtime": 1798066904.3326812,
+    "ast_hash": "9a2fde29932926026b10bc8452a0a87f",
     "semantic_hash": ""
   }
 }

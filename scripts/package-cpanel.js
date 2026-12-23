@@ -46,11 +46,29 @@ function assertHardenedHtaccess(htaccessFilePath) {
     { name: 'SPA /index.html Fallback Routing', pattern: /RewriteRule\s+\.\s+\/index\.html\s+\[L\]/ },
     { name: '.env Web Access Block', pattern: /\\\.env/ },
     { name: 'Source Map (.map) Web Access Block', pattern: /\\\.map\$/ },
+    { name: 'Service Worker / Manifest No-Cache', pattern: /sw\\\.js\|manifest\\\.webmanifest/ },
   ];
 
   for (const check of checks) {
     if (!check.pattern.test(content)) {
       throw new Error(`[POPIA Packaging Gate Failed] .htaccess is missing required guardrail: ${check.name}`);
+    }
+  }
+}
+
+/**
+ * Verify compiled frontend assets do not bake local development API URLs (`localhost:5000`).
+ */
+function assertNoLocalhostApiInBundle(distDir) {
+  const assetsDir = path.join(distDir, 'assets');
+  if (!fs.existsSync(assetsDir)) return;
+  for (const entry of fs.readdirSync(assetsDir)) {
+    if (!entry.endsWith('.js')) continue;
+    const content = fs.readFileSync(path.join(assetsDir, entry), 'utf8');
+    if (content.includes('localhost:5000')) {
+      throw new Error(
+        `[Packaging Gate Failed] Built frontend asset "${entry}" contains hardcoded localhost:5000 API URL. Ensure VITE_API_BASE_URL=/api/v1.`
+      );
     }
   }
 }
@@ -69,8 +87,9 @@ if (!fs.existsSync(serverDist)) {
   execSync('npm run build', { cwd: path.join(rootDir, 'server'), stdio: 'inherit' });
 }
 
-// Strip any stray source maps or .env files from dist/
+// Strip any stray source maps or .env files from dist/ and reject localhost:5000 API URLs
 purgeSensitiveFrontendArtifacts(clientDist);
+assertNoLocalhostApiInBundle(clientDist);
 
 // Always synchronize hardened public/.htaccess into client dist/.htaccess and verify guardrails
 const publicHtaccess = path.join(rootDir, 'public', '.htaccess');

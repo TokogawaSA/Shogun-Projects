@@ -12,6 +12,7 @@ export interface SendViaWhatsAppButtonProps {
   title?: string;
   summaryText?: string;
   className?: string;
+  onSent?: () => void;
 }
 
 interface WhatsAppStatusLog {
@@ -30,6 +31,7 @@ export const SendViaWhatsAppButton: React.FC<SendViaWhatsAppButtonProps> = ({
   title,
   summaryText,
   className = '',
+  onSent,
 }) => {
   const queryClient = useQueryClient();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -73,6 +75,7 @@ export const SendViaWhatsAppButton: React.FC<SendViaWhatsAppButtonProps> = ({
       queryClient.invalidateQueries({
         queryKey: ['whatsapp', 'status', entityType, entityId],
       });
+      onSent?.();
     },
     onError: (err: any) => {
       setErrorMsg(

@@ -23,6 +23,8 @@ export interface UpdateTaskInput {
   predecessorTaskIds?: any;
   relatedEntityType?: string | null;
   relatedEntityId?: string | null;
+  accountId?: string | null;
+  contactId?: string | null;
   customFields?: any;
   attachments?: any;
 }
@@ -33,15 +35,35 @@ export async function updateTaskWithEvents(
   input: UpdateTaskInput,
   userId?: string
 ) {
-  return withTenantTx(tenantId, async (tx) => {
+  return withTenantTx(tenantId, async (tx, canonicalTenantId) => {
     // 1. Fetch current task state
     const existing = await tx.task.findFirst({
-      where: { id: taskId, tenantId },
+      where: { id: taskId, tenantId: canonicalTenantId },
       select: { id: true, status: true, projectId: true },
     });
 
     if (!existing) {
       throw new Error(`Task ${taskId} not found.`);
+    }
+
+    if (input.accountId) {
+      const account = await tx.account.findFirst({
+        where: { id: input.accountId, tenantId: canonicalTenantId },
+        select: { id: true },
+      });
+      if (!account) {
+        throw new Error('Associated account not found in active tenant.');
+      }
+    }
+
+    if (input.contactId) {
+      const contact = await tx.contact.findFirst({
+        where: { id: input.contactId, tenantId: canonicalTenantId },
+        select: { id: true },
+      });
+      if (!contact) {
+        throw new Error('Associated contact not found in active tenant.');
+      }
     }
 
     const prevStatus = existing.status;
@@ -70,8 +92,36 @@ export async function updateTaskWithEvents(
         ...(input.predecessorTaskIds !== undefined && { predecessorTaskIds: input.predecessorTaskIds }),
         ...(input.relatedEntityType !== undefined && { relatedEntityType: input.relatedEntityType }),
         ...(input.relatedEntityId !== undefined && { relatedEntityId: input.relatedEntityId }),
+        ...(input.accountId !== undefined && { accountId: input.accountId || null }),
+        ...(input.contactId !== undefined && { contactId: input.contactId || null }),
         ...(input.customFields !== undefined && { customFields: input.customFields }),
         ...(input.attachments !== undefined && { attachments: input.attachments }),
+      },
+      include: {
+        assignee: { select: { id: true, displayName: true, email: true } },
+        creator: { select: { id: true, displayName: true, email: true } },
+        account: {
+          select: {
+            id: true,
+            accountName: true,
+            accountNumber: true,
+            industry: true,
+            email: true,
+            primaryPhone: true,
+          },
+        },
+        contact: {
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            contactNumber: true,
+            email: true,
+            jobTitle: true,
+            accountId: true,
+          },
+        },
+        project: { select: { id: true, title: true } },
       },
     });
 

@@ -5,7 +5,24 @@
     <meta name="referrer" content="no-referrer" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Shogun Projects | Enterprise Operations Suite</title>
+    <title>NU-SUITE | Enterprise Operations Suite</title>
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem('nu_suite_theme') || 'dark';
+          var isDark =
+            mode === 'dark' ||
+            (mode === 'system' &&
+              window.matchMedia &&
+              window.matchMedia('(prefers-color-scheme: dark)').matches);
+          var root = document.documentElement;
+          root.classList.toggle('dark', isDark);
+          root.style.colorScheme = isDark ? 'dark' : 'light';
+        } catch (e) {
+          document.documentElement.classList.add('dark');
+        }
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -15,7 +32,7 @@
       onload="this.media='all'"
     />
   </head>
-  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-indigo-500/30">
+  <body class="bg-slate-950 text-slate-100 antialiased selection:bg-[#7AF400]/25 selection:text-slate-50">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

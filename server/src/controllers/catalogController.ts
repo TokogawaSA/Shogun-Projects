@@ -1,8 +1,10 @@
 import { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
+import { z } from 'zod';
 import { prisma } from '../config/db.js';
 import { withTenantTx } from '../utils/tenantTx.js';
-import { enqueueAccountingSyncJob } from '../queues/index.js';
+import { enqueueAccountingSyncJob, enqueueEmailJob } from '../queues/index.js';
+import { renderSarsTaxInvoiceHtml } from '../services/sarsInvoiceHtmlRenderer.js';
 import {
   calculateSaVat,
   generateNextTaxInvoiceNumber,
@@ -164,6 +166,161 @@ export async function deleteProduct(req: Request, res: Response): Promise<void> 
     res.json({ message: 'Product deleted successfully.', id });
   } catch (err: any) {
     sendCatalogError(res, 'Failed to delete product.', err);
+  }
+}
+
+const bulkImportItemSchema = z.object({
+  rowNumber: z.number().int().positive().optional(),
+  type: z.enum(['product', 'service']).default('product'),
+  sku: z.string().trim().optional(),
+  name: z.string().trim().min(1, 'Name is required'),
+  description: z.string().optional(),
+  category: z.string().trim().optional(),
+  unitPrice: z.number().min(0, 'Unit price must be >= 0').default(0),
+  costPrice: z.number().min(0, 'Cost price must be >= 0').default(0),
+  taxRatePercent: z.number().min(0).max(100).default(0),
+  inventoryQty: z.number().int().min(0).optional(),
+  reorderLevel: z.number().int().min(0).optional(),
+  billingFrequency: z.enum(['one_time', 'monthly', 'quarterly', 'annual']).optional(),
+  isActive: z.boolean().optional(),
+  customFields: z.record(z.any()).optional(),
+});
+
+const bulkImportRequestSchema = z.object({
+  duplicateStrategy: z.enum(['skip', 'update']).default('skip'),
+  items: z.array(bulkImportItemSchema).min(1, 'At least one item is required').max(2000, 'Maximum 2000 items per import'),
+});
+
+export async function bulkImportProducts(req: Request, res: Response): Promise<void> {
+  try {
+    const tenantId = req.user!.tenantId;
+    const parsed = bulkImportRequestSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        error: 'Invalid bulk import payload.',
+        details: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+      });
+      return;
+    }
+
+    const { duplicateStrategy, items } = parsed.data;
+
+    // Fetch existing SKUs for this tenant to detect duplicates case-insensitively
+    const existingProducts = await prisma.productOrService.findMany({
+      where: { tenantId },
+      select: { id: true, sku: true },
+    });
+
+    const existingBySku = new Map<string, { id: string; sku: string }>();
+    for (const prod of existingProducts) {
+      if (prod.sku) {
+        existingBySku.set(prod.sku.trim().toLowerCase(), prod);
+      }
+    }
+
+    const created: any[] = [];
+    const updated: any[] = [];
+    const skipped: Array<{ rowNumber?: number; sku: string; name: string; reason: string }> = [];
+    const errors: Array<{ rowNumber?: number; sku?: string; name?: string; reason: string }> = [];
+
+    for (const item of items) {
+      try {
+        const trimmedSku = (item.sku || '').trim();
+        const skuKey = trimmedSku.toLowerCase();
+        const existingMatch = skuKey ? existingBySku.get(skuKey) : undefined;
+
+        if (existingMatch) {
+          if (duplicateStrategy === 'skip') {
+            skipped.push({
+              rowNumber: item.rowNumber,
+              sku: trimmedSku,
+              name: item.name,
+              reason: `Duplicate SKU "${trimmedSku}" already exists`,
+            });
+            continue;
+          }
+
+          // Upsert / update existing item
+          const updatedRecord = await prisma.productOrService.update({
+            where: { id: existingMatch.id },
+            data: {
+              type: item.type,
+              sku: trimmedSku,
+              name: item.name,
+              description: item.description ?? '',
+              category: item.category || 'General',
+              unitPrice: Number(item.unitPrice || 0),
+              costPrice: Number(item.costPrice || 0),
+              taxRatePercent: Number(item.taxRatePercent || 0),
+              inventoryQty: item.type === 'product' ? Number(item.inventoryQty ?? 0) : 0,
+              reorderLevel: item.type === 'product' ? Number(item.reorderLevel ?? 5) : 0,
+              billingFrequency: item.type === 'service' ? (item.billingFrequency || 'one_time') : 'one_time',
+              isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
+            },
+          });
+
+          if (item.customFields && Object.keys(item.customFields).length > 0) {
+            await saveEntityCustomFields(tenantId, 'catalog', updatedRecord.id, item.customFields, req.user?.userId);
+          }
+          const [hydrated] = await hydrateEntitiesCustomFields(tenantId, 'catalog', [updatedRecord]);
+          updated.push(hydrated);
+          continue;
+        }
+
+        const resolvedSku = trimmedSku || (await nextAutoNumber(tenantId, 'catalog', 'SKU-'));
+        const createdRecord = await prisma.productOrService.create({
+          data: {
+            tenantId,
+            type: item.type,
+            sku: resolvedSku,
+            name: item.name,
+            description: item.description ?? '',
+            category: item.category || 'General',
+            unitPrice: Number(item.unitPrice || 0),
+            costPrice: Number(item.costPrice || 0),
+            taxRatePercent: Number(item.taxRatePercent || 0),
+            inventoryQty: item.type === 'product' ? Number(item.inventoryQty ?? 0) : 0,
+            reorderLevel: item.type === 'product' ? Number(item.reorderLevel ?? 5) : 0,
+            billingFrequency: item.type === 'service' ? (item.billingFrequency || 'one_time') : 'one_time',
+            isActive: item.isActive !== undefined ? Boolean(item.isActive) : true,
+          },
+        });
+
+        if (item.customFields && Object.keys(item.customFields).length > 0) {
+          await saveEntityCustomFields(tenantId, 'catalog', createdRecord.id, item.customFields, req.user?.userId);
+        }
+
+        existingBySku.set(resolvedSku.trim().toLowerCase(), {
+          id: createdRecord.id,
+          sku: resolvedSku,
+        });
+
+        created.push({
+          ...createdRecord,
+          customFields: item.customFields || {},
+        });
+      } catch (rowErr: any) {
+        errors.push({
+          rowNumber: item.rowNumber,
+          sku: item.sku,
+          name: item.name,
+          reason: rowErr?.message || 'Failed to save item',
+        });
+      }
+    }
+
+    res.status(200).json({
+      createdCount: created.length,
+      updatedCount: updated.length,
+      skippedCount: skipped.length,
+      errorCount: errors.length,
+      created,
+      updated,
+      skipped,
+      errors,
+    });
+  } catch (err: any) {
+    sendCatalogError(res, 'Failed to bulk import catalog items.', err);
   }
 }
 
@@ -1131,5 +1288,197 @@ export async function convertQuoteToTaxInvoice(req: Request, res: Response): Pro
     res.status(201).json(createdInvoice);
   } catch (err: any) {
     sendCatalogError(res, 'Failed to convert quote to tax invoice.', err);
+  }
+}
+
+const sendDocumentEmailSchema = z.object({
+  to: z.string().trim().email('A valid recipient email address is required.'),
+  subject: z.string().trim().min(1, 'Email subject is required.').max(300),
+  message: z.string().trim().max(5000).optional(),
+});
+
+function escapeEmailHtml(value: string | null | undefined): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderQuoteEmailHtml(quote: any, tenantRecord: any, customMessage?: string): string {
+  const unpacked = unpackQuoteRecord(quote);
+  const company = ((tenantRecord?.systemConfig?.companyDetails as Record<string, any>) || {});
+  const supplierName = company.name || tenantRecord?.name || 'Shogun Projects';
+  const currency = unpacked.currency || 'ZAR';
+  const lines = Array.isArray(unpacked.lineItems) ? unpacked.lineItems : [];
+
+  const rowsHtml = lines
+    .map(
+      (item: any) => `
+      <tr>
+        <td style="padding:10px;border-bottom:1px solid #e2e8f0;">
+          <strong>${escapeEmailHtml(item.productName || item.name || 'Line Item')}</strong>
+          ${item.notes ? `<div style="font-size:12px;color:#64748b;">${escapeEmailHtml(item.notes)}</div>` : ''}
+        </td>
+        <td style="padding:10px;border-bottom:1px solid #e2e8f0;text-align:right;">${Number(item.quantity || 1)}</td>
+        <td style="padding:10px;border-bottom:1px solid #e2e8f0;text-align:right;">${escapeEmailHtml(currency)} ${Number(item.unitPrice || 0).toFixed(2)}</td>
+        <td style="padding:10px;border-bottom:1px solid #e2e8f0;text-align:right;">${Number(item.taxRatePercent ?? 15)}%</td>
+        <td style="padding:10px;border-bottom:1px solid #e2e8f0;text-align:right;">${escapeEmailHtml(currency)} ${Number(item.totalPrice || 0).toFixed(2)}</td>
+      </tr>`
+    )
+    .join('');
+
+  const messageBlock = customMessage
+    ? `<div style="margin-bottom:20px;padding:14px 16px;background:#f8fafc;border-left:4px solid #4f46e5;border-radius:6px;white-space:pre-line;font-size:14px;color:#1e293b;">${escapeEmailHtml(customMessage)}</div>`
+    : '';
+
+  return `
+  <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:720px;margin:0 auto;padding:24px;color:#0f172a;">
+    ${messageBlock}
+    <div style="border:1px solid #e2e8f0;border-radius:12px;padding:24px;background:#ffffff;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;border-bottom:1px solid #e2e8f0;padding-bottom:16px;">
+        <div>
+          <h2 style="margin:0 0 4px 0;font-size:20px;color:#0f172a;">Quotation ${escapeEmailHtml(unpacked.quoteNumber)}</h2>
+          <div style="font-size:13px;color:#475569;">${escapeEmailHtml(unpacked.title || 'Project Quotation')}</div>
+        </div>
+        <div style="text-align:right;font-size:13px;color:#475569;">
+          <strong>${escapeEmailHtml(supplierName)}</strong><br/>
+          ${unpacked.validUntil ? `Valid until: ${escapeEmailHtml(String(unpacked.validUntil).split('T')[0])}` : ''}
+        </div>
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;font-size:13px;margin-bottom:20px;">
+        <thead>
+          <tr style="background:#f8fafc;text-align:left;color:#475569;">
+            <th style="padding:10px;border-bottom:1px solid #cbd5e1;">Description</th>
+            <th style="padding:10px;border-bottom:1px solid #cbd5e1;text-align:right;">Qty</th>
+            <th style="padding:10px;border-bottom:1px solid #cbd5e1;text-align:right;">Unit Price</th>
+            <th style="padding:10px;border-bottom:1px solid #cbd5e1;text-align:right;">VAT</th>
+            <th style="padding:10px;border-bottom:1px solid #cbd5e1;text-align:right;">Total</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div style="margin-left:auto;max-width:280px;font-size:13px;">
+        <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;">
+          <span>Subtotal (Excl. VAT)</span>
+          <span>${escapeEmailHtml(currency)} ${Number(unpacked.subtotalExclVat || 0).toFixed(2)}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:4px 0;color:#475569;">
+          <span>VAT</span>
+          <span>${escapeEmailHtml(currency)} ${Number(unpacked.vatAmount || 0).toFixed(2)}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:8px 0;margin-top:6px;border-top:2px solid #0f172a;font-weight:700;font-size:15px;">
+          <span>Total (Incl. VAT)</span>
+          <span>${escapeEmailHtml(currency)} ${Number(unpacked.totalInclVat || 0).toFixed(2)}</span>
+        </div>
+      </div>
+    </div>
+  </div>`;
+}
+
+export async function sendQuoteEmail(req: Request, res: Response): Promise<void> {
+  try {
+    const tenantId = req.user!.tenantId;
+    const { id } = req.params;
+    const parsed = sendDocumentEmailSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid email payload.' });
+      return;
+    }
+
+    const quote = await prisma.quote.findFirst({
+      where: { id, tenantId },
+      include: { lineItems: true },
+    });
+    if (!quote) {
+      res.status(404).json({ error: 'Quote not found.' });
+      return;
+    }
+
+    const tenant = await prisma.tenant.findUnique({ where: { id: tenantId } });
+    const bodyHtml = renderQuoteEmailHtml(quote, tenant, parsed.data.message);
+    const bodyText = `${parsed.data.message ? `${parsed.data.message}\n\n` : ''}Quotation ${quote.quoteNumber} — Total: ${quote.currency || 'ZAR'} ${Number(quote.totalInclVat || 0).toFixed(2)}`;
+
+    await enqueueEmailJob({
+      tenantId,
+      to: parsed.data.to,
+      subject: parsed.data.subject,
+      bodyHtml,
+      bodyText,
+    });
+
+    let nextStatus = quote.status;
+    if (String(quote.status).toLowerCase() === 'draft') {
+      nextStatus = 'presented';
+      await prisma.quote.update({
+        where: { id: quote.id },
+        data: { status: 'presented' },
+      });
+    }
+
+    res.json({ ok: true, status: nextStatus, to: parsed.data.to, subject: parsed.data.subject });
+  } catch (err: any) {
+    sendCatalogError(res, 'Failed to send quote via email.', err);
+  }
+}
+
+export async function sendTaxInvoiceEmail(req: Request, res: Response): Promise<void> {
+  try {
+    const tenantId = req.user!.tenantId;
+    const { id } = req.params;
+    const parsed = sendDocumentEmailSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid email payload.' });
+      return;
+    }
+
+    const { invoice, tenant } = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const inv = await tx.taxInvoice.findFirst({
+        where: { id, tenantId: canonicalTenantId },
+        include: {
+          quote: { include: { lineItems: true } },
+          project: true,
+        },
+      });
+      const ten = inv ? await tx.tenant.findUnique({ where: { id: canonicalTenantId } }) : null;
+      return { invoice: inv, tenant: ten };
+    });
+    if (!invoice) {
+      res.status(404).json({ error: 'TaxInvoice not found.' });
+      return;
+    }
+
+    const invoiceHtml = renderSarsTaxInvoiceHtml(invoice, tenant);
+    const messageBlock = parsed.data.message
+      ? `<div style="max-width:720px;margin:0 auto 16px auto;padding:14px 16px;background:#f8fafc;border-left:4px solid #4f46e5;border-radius:6px;white-space:pre-line;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;color:#1e293b;">${escapeEmailHtml(parsed.data.message)}</div>`
+      : '';
+    const bodyHtml = `${messageBlock}${invoiceHtml}`;
+    const bodyText = `${parsed.data.message ? `${parsed.data.message}\n\n` : ''}Tax Invoice ${invoice.invoiceNumber} — Total: ${invoice.currency || 'ZAR'} ${Number(invoice.totalInclVat || 0).toFixed(2)}`;
+
+    await enqueueEmailJob({
+      tenantId,
+      to: parsed.data.to,
+      subject: parsed.data.subject,
+      bodyHtml,
+      bodyText,
+    });
+
+    let nextStatus = invoice.status;
+    if (invoice.status === 'DRAFT') {
+      nextStatus = 'ISSUED';
+      await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+        tx.taxInvoice.updateMany({
+          where: { id: invoice.id, tenantId: canonicalTenantId },
+          data: { status: 'ISSUED' },
+        })
+      );
+    }
+
+    res.json({ ok: true, status: nextStatus, to: parsed.data.to, subject: parsed.data.subject });
+  } catch (err: any) {
+    sendCatalogError(res, 'Failed to send tax invoice via email.', err);
   }
 }

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import { prisma } from '../../config/db.js';
 import { parseEnv } from '../../config/env.js';
+import { withTenantTx } from '../../utils/tenantTx.js';
+import { withFetchTimeout } from '../../infra/httpTimeout.js';
 import { toTenantUuid, withPopiaRlsTx } from '../../utils/popiaTenantRls.js';
 import { enqueueWhatsAppJob } from '../../queues/index.js';
 
@@ -231,16 +232,18 @@ export async function dispatchWhatsAppApproval(
   // 1. Strict POPIA Consent Gate
   await assertContactPopiaConsent(input.tenantId, input.contactId);
 
-  const contact = await prisma.contact.findFirst({
-    where: { id: input.contactId, tenantId: input.tenantId },
-    select: {
-      id: true,
-      accountId: true,
-      phone: true,
-      mobile: true,
-      customFields: true,
-    },
-  });
+  const contact = await withTenantTx(input.tenantId, (tx, canonicalTenantId) =>
+    tx.contact.findFirst({
+      where: { id: input.contactId, tenantId: canonicalTenantId },
+      select: {
+        id: true,
+        accountId: true,
+        phone: true,
+        mobile: true,
+        customFields: true,
+      },
+    })
+  );
 
   const customFields = (contact?.customFields as Record<string, any>) || {};
   const recipientPhone = normalizeToE164(
@@ -310,14 +313,17 @@ export async function dispatchWhatsAppApproval(
     const fetchFn = input.fetchImpl ?? globalThis.fetch;
     const graphUrl = `https://graph.facebook.com/${cfg.WHATSAPP_GRAPH_API_VERSION}/${cfg.WHATSAPP_PHONE_NUMBER_ID}/messages`;
 
-    const res = await fetchFn(graphUrl, {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${cfg.WHATSAPP_ACCESS_TOKEN}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(interactivePayload),
-    });
+    const res = await fetchFn(
+      graphUrl,
+      withFetchTimeout({
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${cfg.WHATSAPP_ACCESS_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(interactivePayload),
+      })
+    );
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');

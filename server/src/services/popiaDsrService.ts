@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
 import { toTenantUuid, withPopiaRlsTx } from '../utils/popiaTenantRls.js';
 import { insertChainedPopiaAuditLog } from './auditIntegrityService.js';
 
@@ -230,123 +231,145 @@ export async function exportSubjectData(
     throw Object.assign(new Error('tenantId and subjectId are required.'), { status: 400 });
   }
 
-  let subjectRecord: Record<string, unknown> | null = null;
-  let projects: Array<Record<string, unknown>> = [];
-  let deals: Array<Record<string, unknown>> = [];
-  let quotes: Array<Record<string, unknown>> = [];
-  let invoices: Array<Record<string, unknown>> = [];
-  let bookings: Array<Record<string, unknown>> = [];
-  let socialInteractions: Array<Record<string, unknown>> = [];
+  const {
+    subjectRecord,
+    projects,
+    deals,
+    quotes,
+    invoices,
+    bookings,
+    socialInteractions,
+    activityLogs,
+  } = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+    let txSubjectRecord: Record<string, unknown> | null = null;
+    let txProjects: Array<Record<string, unknown>> = [];
+    let txDeals: Array<Record<string, unknown>> = [];
+    let txQuotes: Array<Record<string, unknown>> = [];
+    let txInvoices: Array<Record<string, unknown>> = [];
+    let txBookings: Array<Record<string, unknown>> = [];
+    let txSocialInteractions: Array<Record<string, unknown>> = [];
 
-  if (subjectType === 'contact') {
-    const contact = await prisma.contact.findFirst({
-      where: { id: subjectId, tenantId },
-    });
-    if (!contact) {
-      throw Object.assign(new Error(`Contact "${subjectId}" not found in tenant.`), { status: 404 });
-    }
-    subjectRecord = contact as unknown as Record<string, unknown>;
+    if (subjectType === 'contact') {
+      const contact = await tx.contact.findFirst({
+        where: { id: subjectId, tenantId: canonicalTenantId },
+      });
+      if (!contact) {
+        throw Object.assign(new Error(`Contact "${subjectId}" not found in tenant.`), { status: 404 });
+      }
+      txSubjectRecord = contact as unknown as Record<string, unknown>;
 
-    const linkedProjects = await prisma.project.findMany({
-      where: {
-        tenantId,
-        OR: [{ primaryContactId: subjectId }, { accountId: contact.accountId }],
-      },
-    });
-    projects = linkedProjects as unknown as Array<Record<string, unknown>>;
-    const projectIds = linkedProjects.map((p) => p.id);
+      const linkedProjects = await tx.project.findMany({
+        where: {
+          tenantId: canonicalTenantId,
+          OR: [{ primaryContactId: subjectId }, { accountId: contact.accountId }],
+        },
+      });
+      txProjects = linkedProjects as unknown as Array<Record<string, unknown>>;
+      const projectIds = linkedProjects.map((p) => p.id);
 
-    deals = (await prisma.deal.findMany({
-      where: { tenantId, contactId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-
-    quotes = (await prisma.quote.findMany({
-      where: { tenantId, contactId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-
-    if (projectIds.length > 0) {
-      invoices = (await prisma.projectInvoice.findMany({
-        where: { tenantId, projectId: { in: projectIds } },
+      txDeals = (await tx.deal.findMany({
+        where: { tenantId: canonicalTenantId, contactId: subjectId },
       })) as unknown as Array<Record<string, unknown>>;
-    }
 
-    bookings = (await prisma.booking.findMany({
-      where: { tenantId, contactId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-
-    socialInteractions = (await prisma.socialInteraction.findMany({
-      where: { tenantId, linkedContactId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-  } else if (subjectType === 'lead') {
-    const lead = await prisma.lead.findFirst({
-      where: { id: subjectId, tenantId },
-    });
-    if (!lead) {
-      throw Object.assign(new Error(`Lead "${subjectId}" not found in tenant.`), { status: 404 });
-    }
-    subjectRecord = lead as unknown as Record<string, unknown>;
-  } else if (subjectType === 'account') {
-    const account = await prisma.account.findFirst({
-      where: { id: subjectId, tenantId },
-    });
-    if (!account) {
-      throw Object.assign(new Error(`Juristic Account "${subjectId}" not found in tenant.`), { status: 404 });
-    }
-    subjectRecord = account as unknown as Record<string, unknown>;
-
-    const linkedProjects = await prisma.project.findMany({
-      where: { tenantId, accountId: subjectId },
-    });
-    projects = linkedProjects as unknown as Array<Record<string, unknown>>;
-    const projectIds = linkedProjects.map((p) => p.id);
-
-    deals = (await prisma.deal.findMany({
-      where: { tenantId, accountId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-
-    quotes = (await prisma.quote.findMany({
-      where: { tenantId, accountId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-
-    if (projectIds.length > 0) {
-      invoices = (await prisma.projectInvoice.findMany({
-        where: { tenantId, projectId: { in: projectIds } },
+      txQuotes = (await tx.quote.findMany({
+        where: { tenantId: canonicalTenantId, contactId: subjectId },
       })) as unknown as Array<Record<string, unknown>>;
+
+      if (projectIds.length > 0) {
+        txInvoices = (await tx.projectInvoice.findMany({
+          where: { tenantId: canonicalTenantId, projectId: { in: projectIds } },
+        })) as unknown as Array<Record<string, unknown>>;
+      }
+
+      txBookings = (await tx.booking.findMany({
+        where: { tenantId: canonicalTenantId, contactId: subjectId },
+      })) as unknown as Array<Record<string, unknown>>;
+
+      txSocialInteractions = (await tx.socialInteraction.findMany({
+        where: { tenantId: canonicalTenantId, linkedContactId: subjectId },
+      })) as unknown as Array<Record<string, unknown>>;
+    } else if (subjectType === 'lead') {
+      const lead = await tx.lead.findFirst({
+        where: { id: subjectId, tenantId: canonicalTenantId },
+      });
+      if (!lead) {
+        throw Object.assign(new Error(`Lead "${subjectId}" not found in tenant.`), { status: 404 });
+      }
+      txSubjectRecord = lead as unknown as Record<string, unknown>;
+    } else if (subjectType === 'account') {
+      const account = await tx.account.findFirst({
+        where: { id: subjectId, tenantId: canonicalTenantId },
+      });
+      if (!account) {
+        throw Object.assign(new Error(`Juristic Account "${subjectId}" not found in tenant.`), { status: 404 });
+      }
+      txSubjectRecord = account as unknown as Record<string, unknown>;
+
+      const linkedProjects = await tx.project.findMany({
+        where: { tenantId: canonicalTenantId, accountId: subjectId },
+      });
+      txProjects = linkedProjects as unknown as Array<Record<string, unknown>>;
+      const projectIds = linkedProjects.map((p) => p.id);
+
+      txDeals = (await tx.deal.findMany({
+        where: { tenantId: canonicalTenantId, accountId: subjectId },
+      })) as unknown as Array<Record<string, unknown>>;
+
+      txQuotes = (await tx.quote.findMany({
+        where: { tenantId: canonicalTenantId, accountId: subjectId },
+      })) as unknown as Array<Record<string, unknown>>;
+
+      if (projectIds.length > 0) {
+        txInvoices = (await tx.projectInvoice.findMany({
+          where: { tenantId: canonicalTenantId, projectId: { in: projectIds } },
+        })) as unknown as Array<Record<string, unknown>>;
+      }
+
+      txBookings = (await tx.booking.findMany({
+        where: { tenantId: canonicalTenantId, accountId: subjectId },
+      })) as unknown as Array<Record<string, unknown>>;
+
+      txSocialInteractions = (await tx.socialInteraction.findMany({
+        where: { tenantId: canonicalTenantId, linkedAccountId: subjectId },
+      })) as unknown as Array<Record<string, unknown>>;
+    } else if (subjectType === 'user') {
+      const user = await tx.user.findFirst({
+        where: { id: subjectId, tenantId: canonicalTenantId },
+      });
+      if (!user) {
+        throw Object.assign(new Error(`User "${subjectId}" not found in tenant.`), { status: 404 });
+      }
+      const { passwordHash: _omitted, ...safeUser } = user;
+      txSubjectRecord = safeUser as unknown as Record<string, unknown>;
+
+      txProjects = (await tx.project.findMany({
+        where: { tenantId: canonicalTenantId, ownerId: subjectId },
+      })) as unknown as Array<Record<string, unknown>>;
+
+      txBookings = (await tx.booking.findMany({
+        where: { tenantId: canonicalTenantId, hostUserId: subjectId },
+      })) as unknown as Array<Record<string, unknown>>;
+    } else {
+      throw Object.assign(new Error(`Unsupported subjectType "${subjectType}".`), { status: 400 });
     }
 
-    bookings = (await prisma.booking.findMany({
-      where: { tenantId, accountId: subjectId },
+    const txActivityLogs = (await tx.entityActivityLog.findMany({
+      where: { tenantId: canonicalTenantId, entityId: subjectId },
+      orderBy: { timestamp: 'desc' },
+      take: 200,
     })) as unknown as Array<Record<string, unknown>>;
 
-    socialInteractions = (await prisma.socialInteraction.findMany({
-      where: { tenantId, linkedAccountId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-  } else if (subjectType === 'user') {
-    const user = await prisma.user.findFirst({
-      where: { id: subjectId, tenantId },
-    });
-    if (!user) {
-      throw Object.assign(new Error(`User "${subjectId}" not found in tenant.`), { status: 404 });
-    }
-    const { passwordHash: _omitted, ...safeUser } = user;
-    subjectRecord = safeUser as unknown as Record<string, unknown>;
-
-    projects = (await prisma.project.findMany({
-      where: { tenantId, ownerId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-
-    bookings = (await prisma.booking.findMany({
-      where: { tenantId, hostUserId: subjectId },
-    })) as unknown as Array<Record<string, unknown>>;
-  } else {
-    throw Object.assign(new Error(`Unsupported subjectType "${subjectType}".`), { status: 400 });
-  }
-
-  const activityLogs = (await prisma.entityActivityLog.findMany({
-    where: { tenantId, entityId: subjectId },
-    orderBy: { timestamp: 'desc' },
-    take: 200,
-  })) as unknown as Array<Record<string, unknown>>;
+    return {
+      subjectRecord: txSubjectRecord,
+      projects: txProjects,
+      deals: txDeals,
+      quotes: txQuotes,
+      invoices: txInvoices,
+      bookings: txBookings,
+      socialInteractions: txSocialInteractions,
+      activityLogs: txActivityLogs,
+    };
+  });
 
   const { consentHistory, auditEntry } = await withPopiaRlsTx(
     tenantId,
@@ -492,367 +515,378 @@ export async function executeRightToErasure(
   const now = new Date();
   const sarsCutoff = new Date(now.getTime() - SARS_STATUTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000);
 
-  let retainedInvoices: Array<{
-    id: string;
-    issueDate: Date;
-    subtotal: number;
-    taxTotal: number;
-    totalAmount: number;
-  }> = [];
-  let hasRelationalLinks = false;
-  let scrubbedFields: string[] = [];
-  let actionTaken: 'anonymized' | 'deleted' = 'anonymized';
+  const { retainedInvoices, scrubbedFields, actionTaken } = await withTenantTx(
+    tenantId,
+    async (tx, canonicalTenantId) => {
+      let txRetainedInvoices: Array<{
+        id: string;
+        issueDate: Date;
+        subtotal: number;
+        taxTotal: number;
+        totalAmount: number;
+      }> = [];
+      let txHasRelationalLinks = false;
+      let txScrubbedFields: string[] = [];
+      let txActionTaken: 'anonymized' | 'deleted' = 'anonymized';
 
-  if (subjectType === 'contact') {
-    const contact = await prisma.contact.findFirst({
-      where: { id: subjectId, tenantId },
-    });
-    if (!contact) {
-      throw Object.assign(new Error(`Contact "${subjectId}" not found in tenant.`), { status: 404 });
-    }
-
-    const linkedProjects = await prisma.project.findMany({
-      where: {
-        tenantId,
-        OR: [{ primaryContactId: contact.id }, { accountId: contact.accountId }],
-      },
-      select: { id: true },
-    });
-    const projectIds = linkedProjects.map((p) => p.id);
-
-    if (projectIds.length > 0) {
-      hasRelationalLinks = true;
-      retainedInvoices = await prisma.projectInvoice.findMany({
-        where: {
-          tenantId,
-          projectId: { in: projectIds },
-          issueDate: { gte: sarsCutoff },
-        },
-        select: {
-          id: true,
-          issueDate: true,
-          subtotal: true,
-          taxTotal: true,
-          totalAmount: true,
-        },
-      });
-    }
-
-    const linkedQuotesCount = await prisma.quote.count({
-      where: { tenantId, contactId: contact.id },
-    });
-    const linkedDealsCount = await prisma.deal.count({
-      where: { tenantId, contactId: contact.id },
-    });
-    if (linkedQuotesCount > 0 || linkedDealsCount > 0) {
-      hasRelationalLinks = true;
-    }
-
-    const legalHoldActive = retainedInvoices.length > 0;
-    const latestInvoiceMs = retainedInvoices.reduce(
-      (max, inv) => Math.max(max, new Date(inv.issueDate).getTime()),
-      0
-    );
-    const retainUntil = legalHoldActive
-      ? new Date(latestInvoiceMs + SARS_STATUTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString()
-      : null;
-
-    if (!legalHoldActive && !hasRelationalLinks && options?.preferHardDeleteWhenUnlinked) {
-      await prisma.contact.delete({ where: { id: contact.id } });
-      actionTaken = 'deleted';
-      scrubbedFields = ['ALL_CONTACT_FIELDS_HARD_DELETED'];
-    } else {
-      const complianceMeta = {
-        popiaAnonymized: true,
-        popiaErasedAt: now.toISOString(),
-        popiaErasureReason: options?.reason ?? 'POPIA Section 24 Data Subject Erasure',
-        sarsLegalHold: legalHoldActive,
-        sarsLegalHoldUntil: retainUntil,
-        retainedInvoiceCount: retainedInvoices.length,
-        retainedInvoiceTotalAmount: retainedInvoices.reduce((s, i) => s + i.totalAmount, 0),
-      };
-
-      await prisma.contact.update({
-        where: { id: contact.id },
-        data: {
-          salutation: null,
-          firstName: 'Redacted',
-          lastName: 'Redacted',
-          email: `redacted-${contact.id}@anonymized.local`,
-          secondaryEmail: null,
-          phone: null,
-          mobile: null,
-          jobTitle: null,
-          department: null,
-          mailingStreet: null,
-          mailingCity: null,
-          mailingState: null,
-          mailingPostalCode: null,
-          mailingCountry: null,
-          description: null,
-          customFields: scrubCustomFieldsPii(contact.customFields, complianceMeta) as Prisma.InputJsonValue,
-        },
-      });
-
-      // Scrub guest PII on linked appointment bookings while keeping slot audit counts
-      await prisma.booking.updateMany({
-        where: { tenantId, contactId: contact.id },
-        data: {
-          guestName: 'Redacted',
-          guestEmail: `redacted-${contact.id}@anonymized.local`,
-          guestPhone: null,
-          guestNotes: null,
-        },
-      });
-
-      // Scrub linked social handles
-      await prisma.socialInteraction.updateMany({
-        where: { tenantId, linkedContactId: contact.id },
-        data: {
-          authorName: 'Redacted',
-          authorHandle: '@redacted',
-          authorAvatar: null,
-        },
-      });
-
-      actionTaken = 'anonymized';
-      scrubbedFields = [
-        'salutation',
-        'firstName',
-        'lastName',
-        'email',
-        'secondaryEmail',
-        'phone',
-        'mobile',
-        'jobTitle',
-        'department',
-        'mailingStreet',
-        'mailingCity',
-        'mailingState',
-        'mailingPostalCode',
-        'mailingCountry',
-        'description',
-        'customFields',
-      ];
-    }
-  } else if (subjectType === 'lead') {
-    const lead = await prisma.lead.findFirst({
-      where: { id: subjectId, tenantId },
-    });
-    if (!lead) {
-      throw Object.assign(new Error(`Lead "${subjectId}" not found in tenant.`), { status: 404 });
-    }
-
-    if (lead.convertedAccountId) {
-      const accountProjects = await prisma.project.findMany({
-        where: { tenantId, accountId: lead.convertedAccountId },
-        select: { id: true },
-      });
-      if (accountProjects.length > 0) {
-        hasRelationalLinks = true;
-        retainedInvoices = await prisma.projectInvoice.findMany({
-          where: {
-            tenantId,
-            projectId: { in: accountProjects.map((p) => p.id) },
-            issueDate: { gte: sarsCutoff },
-          },
-          select: {
-            id: true,
-            issueDate: true,
-            subtotal: true,
-            taxTotal: true,
-            totalAmount: true,
-          },
+      if (subjectType === 'contact') {
+        const contact = await tx.contact.findFirst({
+          where: { id: subjectId, tenantId: canonicalTenantId },
         });
-      }
-    }
+        if (!contact) {
+          throw Object.assign(new Error(`Contact "${subjectId}" not found in tenant.`), { status: 404 });
+        }
 
-    const legalHoldActive = retainedInvoices.length > 0;
+        const linkedProjects = await tx.project.findMany({
+          where: {
+            tenantId: canonicalTenantId,
+            OR: [{ primaryContactId: contact.id }, { accountId: contact.accountId }],
+          },
+          select: { id: true },
+        });
+        const projectIds = linkedProjects.map((p) => p.id);
 
-    if (!legalHoldActive && !lead.isConverted && options?.preferHardDeleteWhenUnlinked) {
-      await prisma.lead.delete({ where: { id: lead.id } });
-      actionTaken = 'deleted';
-      scrubbedFields = ['ALL_LEAD_FIELDS_HARD_DELETED'];
-    } else {
-      await prisma.lead.update({
-        where: { id: lead.id },
-        data: {
-          salutation: null,
-          firstName: 'Redacted',
-          lastName: 'Redacted',
-          company: 'Redacted',
-          title: null,
-          email: `redacted-${lead.id}@anonymized.local`,
-          secondaryEmail: null,
-          phone: null,
-          mobile: null,
-          website: null,
-          street: null,
-          city: null,
-          state: null,
-          postalCode: null,
-          country: null,
-          description: null,
-          customFields: scrubCustomFieldsPii(lead.customFields, {
+        if (projectIds.length > 0) {
+          txHasRelationalLinks = true;
+          txRetainedInvoices = await tx.projectInvoice.findMany({
+            where: {
+              tenantId: canonicalTenantId,
+              projectId: { in: projectIds },
+              issueDate: { gte: sarsCutoff },
+            },
+            select: {
+              id: true,
+              issueDate: true,
+              subtotal: true,
+              taxTotal: true,
+              totalAmount: true,
+            },
+          });
+        }
+
+        const linkedQuotesCount = await tx.quote.count({
+          where: { tenantId: canonicalTenantId, contactId: contact.id },
+        });
+        const linkedDealsCount = await tx.deal.count({
+          where: { tenantId: canonicalTenantId, contactId: contact.id },
+        });
+        if (linkedQuotesCount > 0 || linkedDealsCount > 0) {
+          txHasRelationalLinks = true;
+        }
+
+        const contactLegalHoldActive = txRetainedInvoices.length > 0;
+        const contactLatestInvoiceMs = txRetainedInvoices.reduce(
+          (max, inv) => Math.max(max, new Date(inv.issueDate).getTime()),
+          0
+        );
+        const contactRetainUntil = contactLegalHoldActive
+          ? new Date(contactLatestInvoiceMs + SARS_STATUTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString()
+          : null;
+
+        if (!contactLegalHoldActive && !txHasRelationalLinks && options?.preferHardDeleteWhenUnlinked) {
+          await tx.contact.delete({ where: { id: contact.id } });
+          txActionTaken = 'deleted';
+          txScrubbedFields = ['ALL_CONTACT_FIELDS_HARD_DELETED'];
+        } else {
+          const complianceMeta = {
             popiaAnonymized: true,
             popiaErasedAt: now.toISOString(),
-            sarsLegalHold: legalHoldActive,
-          }) as Prisma.InputJsonValue,
-        },
-      });
-      actionTaken = 'anonymized';
-      scrubbedFields = [
-        'salutation',
-        'firstName',
-        'lastName',
-        'company',
-        'title',
-        'email',
-        'secondaryEmail',
-        'phone',
-        'mobile',
-        'website',
-        'street',
-        'city',
-        'state',
-        'postalCode',
-        'country',
-        'description',
-        'customFields',
-      ];
+            popiaErasureReason: options?.reason ?? 'POPIA Section 24 Data Subject Erasure',
+            sarsLegalHold: contactLegalHoldActive,
+            sarsLegalHoldUntil: contactRetainUntil,
+            retainedInvoiceCount: txRetainedInvoices.length,
+            retainedInvoiceTotalAmount: txRetainedInvoices.reduce((s, i) => s + i.totalAmount, 0),
+          };
+
+          await tx.contact.update({
+            where: { id: contact.id },
+            data: {
+              salutation: null,
+              firstName: 'Redacted',
+              lastName: 'Redacted',
+              email: `redacted-${contact.id}@anonymized.local`,
+              secondaryEmail: null,
+              phone: null,
+              mobile: null,
+              jobTitle: null,
+              department: null,
+              mailingStreet: null,
+              mailingCity: null,
+              mailingState: null,
+              mailingPostalCode: null,
+              mailingCountry: null,
+              description: null,
+              customFields: scrubCustomFieldsPii(contact.customFields, complianceMeta) as Prisma.InputJsonValue,
+            },
+          });
+
+          // Scrub guest PII on linked appointment bookings while keeping slot audit counts
+          await tx.booking.updateMany({
+            where: { tenantId: canonicalTenantId, contactId: contact.id },
+            data: {
+              guestName: 'Redacted',
+              guestEmail: `redacted-${contact.id}@anonymized.local`,
+              guestPhone: null,
+              guestNotes: null,
+            },
+          });
+
+          // Scrub linked social handles
+          await tx.socialInteraction.updateMany({
+            where: { tenantId: canonicalTenantId, linkedContactId: contact.id },
+            data: {
+              authorName: 'Redacted',
+              authorHandle: '@redacted',
+              authorAvatar: null,
+            },
+          });
+
+          txActionTaken = 'anonymized';
+          txScrubbedFields = [
+            'salutation',
+            'firstName',
+            'lastName',
+            'email',
+            'secondaryEmail',
+            'phone',
+            'mobile',
+            'jobTitle',
+            'department',
+            'mailingStreet',
+            'mailingCity',
+            'mailingState',
+            'mailingPostalCode',
+            'mailingCountry',
+            'description',
+            'customFields',
+          ];
+        }
+      } else if (subjectType === 'lead') {
+        const lead = await tx.lead.findFirst({
+          where: { id: subjectId, tenantId: canonicalTenantId },
+        });
+        if (!lead) {
+          throw Object.assign(new Error(`Lead "${subjectId}" not found in tenant.`), { status: 404 });
+        }
+
+        if (lead.convertedAccountId) {
+          const accountProjects = await tx.project.findMany({
+            where: { tenantId: canonicalTenantId, accountId: lead.convertedAccountId },
+            select: { id: true },
+          });
+          if (accountProjects.length > 0) {
+            txHasRelationalLinks = true;
+            txRetainedInvoices = await tx.projectInvoice.findMany({
+              where: {
+                tenantId: canonicalTenantId,
+                projectId: { in: accountProjects.map((p) => p.id) },
+                issueDate: { gte: sarsCutoff },
+              },
+              select: {
+                id: true,
+                issueDate: true,
+                subtotal: true,
+                taxTotal: true,
+                totalAmount: true,
+              },
+            });
+          }
+        }
+
+        const leadLegalHoldActive = txRetainedInvoices.length > 0;
+
+        if (!leadLegalHoldActive && !lead.isConverted && options?.preferHardDeleteWhenUnlinked) {
+          await tx.lead.delete({ where: { id: lead.id } });
+          txActionTaken = 'deleted';
+          txScrubbedFields = ['ALL_LEAD_FIELDS_HARD_DELETED'];
+        } else {
+          await tx.lead.update({
+            where: { id: lead.id },
+            data: {
+              salutation: null,
+              firstName: 'Redacted',
+              lastName: 'Redacted',
+              company: 'Redacted',
+              title: null,
+              email: `redacted-${lead.id}@anonymized.local`,
+              secondaryEmail: null,
+              phone: null,
+              mobile: null,
+              website: null,
+              street: null,
+              city: null,
+              state: null,
+              postalCode: null,
+              country: null,
+              description: null,
+              customFields: scrubCustomFieldsPii(lead.customFields, {
+                popiaAnonymized: true,
+                popiaErasedAt: now.toISOString(),
+                sarsLegalHold: leadLegalHoldActive,
+              }) as Prisma.InputJsonValue,
+            },
+          });
+          txActionTaken = 'anonymized';
+          txScrubbedFields = [
+            'salutation',
+            'firstName',
+            'lastName',
+            'company',
+            'title',
+            'email',
+            'secondaryEmail',
+            'phone',
+            'mobile',
+            'website',
+            'street',
+            'city',
+            'state',
+            'postalCode',
+            'country',
+            'description',
+            'customFields',
+          ];
+        }
+      } else if (subjectType === 'account') {
+        const account = await tx.account.findFirst({
+          where: { id: subjectId, tenantId: canonicalTenantId },
+        });
+        if (!account) {
+          throw Object.assign(new Error(`Juristic Account "${subjectId}" not found in tenant.`), { status: 404 });
+        }
+
+        const linkedProjects = await tx.project.findMany({
+          where: { tenantId: canonicalTenantId, accountId: account.id },
+          select: { id: true },
+        });
+        if (linkedProjects.length > 0) {
+          txHasRelationalLinks = true;
+          txRetainedInvoices = await tx.projectInvoice.findMany({
+            where: {
+              tenantId: canonicalTenantId,
+              projectId: { in: linkedProjects.map((p) => p.id) },
+              issueDate: { gte: sarsCutoff },
+            },
+            select: {
+              id: true,
+              issueDate: true,
+              subtotal: true,
+              taxTotal: true,
+              totalAmount: true,
+            },
+          });
+        }
+
+        const accountLegalHoldActive = txRetainedInvoices.length > 0;
+        const accountLatestInvoiceMs = txRetainedInvoices.reduce(
+          (max, inv) => Math.max(max, new Date(inv.issueDate).getTime()),
+          0
+        );
+        const accountRetainUntil = accountLegalHoldActive
+          ? new Date(accountLatestInvoiceMs + SARS_STATUTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString()
+          : null;
+
+        await tx.account.update({
+          where: { id: account.id },
+          data: {
+            accountName: `Redacted Juristic Entity (${account.accountNumber})`,
+            domain: null,
+            primaryPhone: null,
+            secondaryPhone: null,
+            email: `redacted-${account.id}@anonymized.local`,
+            website: null,
+            billingStreet: null,
+            billingCity: null,
+            billingState: null,
+            billingPostalCode: null,
+            billingCountry: null,
+            shippingStreet: null,
+            shippingCity: null,
+            shippingState: null,
+            shippingPostalCode: null,
+            shippingCountry: null,
+            description: null,
+            customFields: scrubCustomFieldsPii(account.customFields, {
+              popiaAnonymized: true,
+              popiaErasedAt: now.toISOString(),
+              sarsLegalHold: accountLegalHoldActive,
+              sarsLegalHoldUntil: accountRetainUntil,
+            }) as Prisma.InputJsonValue,
+          },
+        });
+
+        txActionTaken = 'anonymized';
+        txScrubbedFields = [
+          'accountName',
+          'domain',
+          'primaryPhone',
+          'secondaryPhone',
+          'email',
+          'website',
+          'billingStreet',
+          'billingCity',
+          'billingState',
+          'billingPostalCode',
+          'billingCountry',
+          'shippingStreet',
+          'shippingCity',
+          'shippingState',
+          'shippingPostalCode',
+          'shippingCountry',
+          'description',
+          'customFields',
+        ];
+      } else if (subjectType === 'user') {
+        const user = await tx.user.findFirst({
+          where: { id: subjectId, tenantId: canonicalTenantId },
+        });
+        if (!user) {
+          throw Object.assign(new Error(`User "${subjectId}" not found in tenant.`), { status: 404 });
+        }
+
+        const ownedProjects = await tx.project.findMany({
+          where: { tenantId: canonicalTenantId, ownerId: user.id },
+          select: { id: true },
+        });
+        if (ownedProjects.length > 0) {
+          txRetainedInvoices = await tx.projectInvoice.findMany({
+            where: {
+              tenantId: canonicalTenantId,
+              projectId: { in: ownedProjects.map((p) => p.id) },
+              issueDate: { gte: sarsCutoff },
+            },
+            select: {
+              id: true,
+              issueDate: true,
+              subtotal: true,
+              taxTotal: true,
+              totalAmount: true,
+            },
+          });
+        }
+
+        await tx.user.update({
+          where: { id: user.id },
+          data: {
+            displayName: 'Redacted',
+            email: `redacted-${user.id}@anonymized.local`,
+            photoURL: null,
+          },
+        });
+
+        txActionTaken = 'anonymized';
+        txScrubbedFields = ['displayName', 'email', 'photoURL'];
+      } else {
+        throw Object.assign(new Error(`Unsupported subjectType "${subjectType}".`), { status: 400 });
+      }
+
+      return {
+        retainedInvoices: txRetainedInvoices,
+        scrubbedFields: txScrubbedFields,
+        actionTaken: txActionTaken,
+      };
     }
-  } else if (subjectType === 'account') {
-    const account = await prisma.account.findFirst({
-      where: { id: subjectId, tenantId },
-    });
-    if (!account) {
-      throw Object.assign(new Error(`Juristic Account "${subjectId}" not found in tenant.`), { status: 404 });
-    }
-
-    const linkedProjects = await prisma.project.findMany({
-      where: { tenantId, accountId: account.id },
-      select: { id: true },
-    });
-    if (linkedProjects.length > 0) {
-      hasRelationalLinks = true;
-      retainedInvoices = await prisma.projectInvoice.findMany({
-        where: {
-          tenantId,
-          projectId: { in: linkedProjects.map((p) => p.id) },
-          issueDate: { gte: sarsCutoff },
-        },
-        select: {
-          id: true,
-          issueDate: true,
-          subtotal: true,
-          taxTotal: true,
-          totalAmount: true,
-        },
-      });
-    }
-
-    const legalHoldActive = retainedInvoices.length > 0;
-    const latestInvoiceMs = retainedInvoices.reduce(
-      (max, inv) => Math.max(max, new Date(inv.issueDate).getTime()),
-      0
-    );
-    const retainUntil = legalHoldActive
-      ? new Date(latestInvoiceMs + SARS_STATUTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString()
-      : null;
-
-    await prisma.account.update({
-      where: { id: account.id },
-      data: {
-        accountName: `Redacted Juristic Entity (${account.accountNumber})`,
-        domain: null,
-        primaryPhone: null,
-        secondaryPhone: null,
-        email: `redacted-${account.id}@anonymized.local`,
-        website: null,
-        billingStreet: null,
-        billingCity: null,
-        billingState: null,
-        billingPostalCode: null,
-        billingCountry: null,
-        shippingStreet: null,
-        shippingCity: null,
-        shippingState: null,
-        shippingPostalCode: null,
-        shippingCountry: null,
-        description: null,
-        customFields: scrubCustomFieldsPii(account.customFields, {
-          popiaAnonymized: true,
-          popiaErasedAt: now.toISOString(),
-          sarsLegalHold: legalHoldActive,
-          sarsLegalHoldUntil: retainUntil,
-        }) as Prisma.InputJsonValue,
-      },
-    });
-
-    actionTaken = 'anonymized';
-    scrubbedFields = [
-      'accountName',
-      'domain',
-      'primaryPhone',
-      'secondaryPhone',
-      'email',
-      'website',
-      'billingStreet',
-      'billingCity',
-      'billingState',
-      'billingPostalCode',
-      'billingCountry',
-      'shippingStreet',
-      'shippingCity',
-      'shippingState',
-      'shippingPostalCode',
-      'shippingCountry',
-      'description',
-      'customFields',
-    ];
-  } else if (subjectType === 'user') {
-    const user = await prisma.user.findFirst({
-      where: { id: subjectId, tenantId },
-    });
-    if (!user) {
-      throw Object.assign(new Error(`User "${subjectId}" not found in tenant.`), { status: 404 });
-    }
-
-    const ownedProjects = await prisma.project.findMany({
-      where: { tenantId, ownerId: user.id },
-      select: { id: true },
-    });
-    if (ownedProjects.length > 0) {
-      retainedInvoices = await prisma.projectInvoice.findMany({
-        where: {
-          tenantId,
-          projectId: { in: ownedProjects.map((p) => p.id) },
-          issueDate: { gte: sarsCutoff },
-        },
-        select: {
-          id: true,
-          issueDate: true,
-          subtotal: true,
-          taxTotal: true,
-          totalAmount: true,
-        },
-      });
-    }
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        displayName: 'Redacted',
-        email: `redacted-${user.id}@anonymized.local`,
-        photoURL: null,
-      },
-    });
-
-    actionTaken = 'anonymized';
-    scrubbedFields = ['displayName', 'email', 'photoURL'];
-  } else {
-    throw Object.assign(new Error(`Unsupported subjectType "${subjectType}".`), { status: 400 });
-  }
+  );
 
   const retainedInvoiceSubtotal = retainedInvoices.reduce((sum, inv) => sum + inv.subtotal, 0);
   const retainedInvoiceTaxTotal = retainedInvoices.reduce((sum, inv) => sum + inv.taxTotal, 0);

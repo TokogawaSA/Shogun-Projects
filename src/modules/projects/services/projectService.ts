@@ -42,6 +42,12 @@ export const projectService = {
         ownerId: data.ownerId,
         owner: data.owner,
         members: data.members || [],
+        accountId: data.accountId || null,
+        account: data.account || null,
+        dealId: data.dealId || null,
+        deal: data.deal || null,
+        primaryContactId: data.primaryContactId || null,
+        primaryContact: data.primaryContact || null,
         createdAt: data.createdAt,
         updatedAt: data.updatedAt,
       };
@@ -106,6 +112,11 @@ export const projectService = {
             attachments: Array.isArray(t.attachments) ? t.attachments : [],
             tags: Array.isArray(cf.tags) ? cf.tags : [],
             customFields: cf,
+            accountId: t.accountId ?? null,
+            account: t.account ?? null,
+            contactId: t.contactId ?? null,
+            contact: t.contact ?? null,
+            project: t.project ?? null,
             createdAt: t.createdAt,
             updatedAt: t.updatedAt,
           };
@@ -146,6 +157,8 @@ export const projectService = {
       assigneeId: task.assigneeId || null,
       milestoneId: task.milestoneId || null,
       parentTaskId: task.parentTaskId || null,
+      accountId: task.accountId || null,
+      contactId: task.contactId || null,
       estimatedHours: Number(task.estimatedHours) || 0,
       customFields,
       attachments: task.attachments || [],
@@ -179,6 +192,11 @@ export const projectService = {
         attachments: Array.isArray(created.attachments) ? created.attachments : (task.attachments || []),
         tags: Array.isArray(cf.tags) ? cf.tags : (task.tags || []),
         customFields: cf,
+        accountId: created.accountId ?? task.accountId ?? null,
+        account: created.account ?? task.account ?? null,
+        contactId: created.contactId ?? task.contactId ?? null,
+        contact: created.contact ?? task.contact ?? null,
+        project: created.project ?? null,
         createdAt: created.createdAt || new Date().toISOString(),
         updatedAt: created.updatedAt || new Date().toISOString(),
       };
@@ -205,6 +223,10 @@ export const projectService = {
         attachments: task.attachments || [],
         tags: task.tags || [],
         customFields,
+        accountId: task.accountId ?? null,
+        account: task.account ?? null,
+        contactId: task.contactId ?? null,
+        contact: task.contact ?? null,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
@@ -225,6 +247,8 @@ export const projectService = {
       ...updates,
       customFields,
       category: updates.issueType || (updates as any).category,
+      ...('accountId' in updates ? { accountId: updates.accountId || null } : {}),
+      ...('contactId' in updates ? { contactId: updates.contactId || null } : {}),
     };
 
     if (updates.dueDate) {
@@ -259,6 +283,11 @@ export const projectService = {
         attachments: Array.isArray(res.attachments) ? res.attachments : (updates.attachments || []),
         tags: Array.isArray(cf.tags) ? cf.tags : (updates.tags || []),
         customFields: cf,
+        accountId: res.accountId !== undefined ? res.accountId : (updates.accountId ?? null),
+        account: res.account !== undefined ? res.account : (updates.account ?? null),
+        contactId: res.contactId !== undefined ? res.contactId : (updates.contactId ?? null),
+        contact: res.contact !== undefined ? res.contact : (updates.contact ?? null),
+        project: res.project ?? updates.project ?? null,
         updatedAt: new Date().toISOString(),
       };
     } catch (err) {
@@ -287,6 +316,11 @@ export const projectService = {
         attachments: updates.attachments || [],
         tags: updates.tags || [],
         customFields,
+        accountId: updates.accountId ?? null,
+        account: updates.account ?? null,
+        contactId: updates.contactId ?? null,
+        contact: updates.contact ?? null,
+        project: updates.project ?? null,
         updatedAt: new Date().toISOString(),
       };
     }

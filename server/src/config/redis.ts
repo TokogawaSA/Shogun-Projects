@@ -1,5 +1,5 @@
 import { Redis, RedisOptions } from 'ioredis';
-import { parseEnv } from './env.js';
+import { extractHostname, isInternalPrivateHost, parseEnv } from './env.js';
 
 export interface RedisSslConfig {
   rejectUnauthorized: boolean;
@@ -13,6 +13,17 @@ export function getRedisSslConfig(rawEnv: NodeJS.ProcessEnv = process.env): Redi
   const cfg = parseEnv(rawEnv);
   const isProd = cfg.NODE_ENV === 'production';
   const isTlsUrl = Boolean(cfg.REDIS_URL?.startsWith('rediss://'));
+  const targetHost = cfg.REDIS_URL ? extractHostname(cfg.REDIS_URL) : cfg.REDIS_HOST;
+  const allowInsecureInternalVpc =
+    isProd &&
+    cfg.ALLOW_INSECURE_INTERNAL_VPC &&
+    rawEnv.REDIS_TLS === 'false' &&
+    !isTlsUrl &&
+    isInternalPrivateHost(targetHost);
+
+  if (allowInsecureInternalVpc) {
+    return undefined;
+  }
 
   if (isProd || cfg.REDIS_TLS || isTlsUrl) {
     return { rejectUnauthorized: true };

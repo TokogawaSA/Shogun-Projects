@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
 import { getAvailableSlots } from '../services/bookingSlotService.js';
 import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 
@@ -157,12 +158,14 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
     let resolvedAccountId = explicitAccountId || null;
 
     if (!resolvedContactId && guestEmail) {
-      const matchedContact = await prisma.contact.findFirst({
-        where: {
-          tenantId,
-          email: { equals: guestEmail.trim(), mode: 'insensitive' },
-        },
-      });
+      const matchedContact = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+        tx.contact.findFirst({
+          where: {
+            tenantId: canonicalTenantId,
+            email: { equals: guestEmail.trim(), mode: 'insensitive' },
+          },
+        })
+      );
 
       if (matchedContact) {
         resolvedContactId = matchedContact.id;
@@ -172,9 +175,11 @@ export const createBooking = async (req: Request, res: Response): Promise<void> 
 
     // Check project association if passed
     if (projectId) {
-      const project = await prisma.project.findFirst({
-        where: { id: projectId, tenantId },
-      });
+      const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+        tx.project.findFirst({
+          where: { id: projectId, tenantId: canonicalTenantId },
+        })
+      );
       if (project && !resolvedAccountId && project.accountId) {
         resolvedAccountId = project.accountId;
       }
@@ -803,12 +808,14 @@ export const createPublicBooking = async (req: Request, res: Response): Promise<
     let matchedContactId: string | null = null;
     let matchedAccountId: string | null = null;
 
-    const matchedContact = await prisma.contact.findFirst({
-      where: {
-        tenantId,
-        email: { equals: guestEmail.trim(), mode: 'insensitive' },
-      },
-    });
+    const matchedContact = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.contact.findFirst({
+        where: {
+          tenantId: canonicalTenantId,
+          email: { equals: guestEmail.trim(), mode: 'insensitive' },
+        },
+      })
+    );
 
     if (matchedContact) {
       matchedContactId = matchedContact.id;

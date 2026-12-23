@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
-import { updateDealWithEvents } from '../services/dealService.js';
+import { withTenantTx } from '../utils/tenantTx.js';
+import { updateDealWithEvents, syncProjectLinkOnDealChange } from '../services/dealService.js';
 import { getTenantCurrency } from '../utils/tenantConfig.js';
 import { nextAutoNumber } from '../services/customizationService.js';
 import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
@@ -490,14 +491,16 @@ export async function convertLead(req: Request, res: Response): Promise<void> {
 export async function getAccounts(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = req.user!.tenantId;
-    const accounts = await prisma.account.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        assignedUser: { select: { id: true, displayName: true, email: true } },
-        contacts: { select: { id: true, firstName: true, lastName: true, email: true } },
-      },
-    });
+    const accounts = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.account.findMany({
+        where: { tenantId: canonicalTenantId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          assignedUser: { select: { id: true, displayName: true, email: true } },
+          contacts: { select: { id: true, firstName: true, lastName: true, email: true } },
+        },
+      })
+    );
     res.json(accounts);
   } catch (err: any) {
     res.status(500).json({
@@ -512,15 +515,17 @@ export async function getAccountById(req: Request, res: Response): Promise<void>
     const tenantId = req.user!.tenantId;
     const { id } = req.params;
 
-    const account = await prisma.account.findFirst({
-      where: { id, tenantId },
-      include: {
-        assignedUser: { select: { id: true, displayName: true, email: true } },
-        contacts: true,
-        deals: true,
-        projects: true,
-      },
-    });
+    const account = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.account.findFirst({
+        where: { id, tenantId: canonicalTenantId },
+        include: {
+          assignedUser: { select: { id: true, displayName: true, email: true } },
+          contacts: true,
+          deals: true,
+          projects: true,
+        },
+      })
+    );
 
     if (!account) {
       res.status(404).json({ error: 'Account not found.' });
@@ -550,41 +555,43 @@ export async function createAccount(req: Request, res: Response): Promise<void> 
     const assignedUserId = await resolveAssignedUserId(tenantId, data.assignedUserId, userId);
     const saFields = validateAndExtractSaFirmographics(data);
 
-    const account = await prisma.account.create({
-      data: {
-        tenantId,
-        accountNumber,
-        accountName: data.accountName,
-        domain: data.domain,
-        primaryPhone: data.primaryPhone,
-        secondaryPhone: data.secondaryPhone,
-        email: data.email,
-        website: data.website,
-        industry: data.industry || 'Other',
-        accountType: data.accountType || 'prospect',
-        rating: data.rating || 'warm',
-        annualRevenue: data.annualRevenue ? Number(data.annualRevenue) : null,
-        billingStreet: data.billingStreet,
-        billingCity: data.billingCity,
-        billingState: data.billingState,
-        billingPostalCode: data.billingPostalCode,
-        billingCountry: data.billingCountry,
-        shippingStreet: data.shippingStreet,
-        shippingCity: data.shippingCity,
-        shippingState: data.shippingState,
-        shippingPostalCode: data.shippingPostalCode,
-        shippingCountry: data.shippingCountry,
-        description: data.description,
-        cipcRegistrationNumber: saFields.cipcRegistrationNumber ?? null,
-        vatRegistrationNumber: saFields.vatRegistrationNumber ?? null,
-        bbbeeLevel: saFields.bbbeeLevel ?? null,
-        bbbeeExpiryDate: saFields.bbbeeExpiryDate ?? null,
-        csdSupplierNumber: saFields.csdSupplierNumber ?? null,
-        assignedUserId,
-        createdById: userId,
-        customFields: data.customFields || {},
-      },
-    });
+    const account = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.account.create({
+        data: {
+          tenantId: canonicalTenantId,
+          accountNumber,
+          accountName: data.accountName,
+          domain: data.domain,
+          primaryPhone: data.primaryPhone,
+          secondaryPhone: data.secondaryPhone,
+          email: data.email,
+          website: data.website,
+          industry: data.industry || 'Other',
+          accountType: data.accountType || 'prospect',
+          rating: data.rating || 'warm',
+          annualRevenue: data.annualRevenue ? Number(data.annualRevenue) : null,
+          billingStreet: data.billingStreet,
+          billingCity: data.billingCity,
+          billingState: data.billingState,
+          billingPostalCode: data.billingPostalCode,
+          billingCountry: data.billingCountry,
+          shippingStreet: data.shippingStreet,
+          shippingCity: data.shippingCity,
+          shippingState: data.shippingState,
+          shippingPostalCode: data.shippingPostalCode,
+          shippingCountry: data.shippingCountry,
+          description: data.description,
+          cipcRegistrationNumber: saFields.cipcRegistrationNumber ?? null,
+          vatRegistrationNumber: saFields.vatRegistrationNumber ?? null,
+          bbbeeLevel: saFields.bbbeeLevel ?? null,
+          bbbeeExpiryDate: saFields.bbbeeExpiryDate ?? null,
+          csdSupplierNumber: saFields.csdSupplierNumber ?? null,
+          assignedUserId,
+          createdById: userId,
+          customFields: data.customFields || {},
+        },
+      })
+    );
 
     dispatchModuleWorkflowEvent(tenantId, 'accounts', 'on_create', {
       ...account,
@@ -611,47 +618,53 @@ export async function updateAccount(req: Request, res: Response): Promise<void> 
     const { id } = req.params;
     const data = req.body;
 
-    const existing = await prisma.account.findFirst({ where: { id, tenantId } });
-    if (!existing) {
+    const saFields = validateAndExtractSaFirmographics(data);
+
+    const outcome = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const existing = await tx.account.findFirst({ where: { id, tenantId: canonicalTenantId } });
+      if (!existing) return null;
+      const updated = await tx.account.update({
+        where: { id: existing.id },
+        data: {
+          accountName: data.accountName,
+          domain: data.domain,
+          primaryPhone: data.primaryPhone,
+          secondaryPhone: data.secondaryPhone,
+          email: data.email,
+          website: data.website,
+          industry: data.industry,
+          accountType: data.accountType,
+          rating: data.rating,
+          annualRevenue: data.annualRevenue !== undefined ? Number(data.annualRevenue) : undefined,
+          billingStreet: data.billingStreet,
+          billingCity: data.billingCity,
+          billingState: data.billingState,
+          billingPostalCode: data.billingPostalCode,
+          billingCountry: data.billingCountry,
+          shippingStreet: data.shippingStreet,
+          shippingCity: data.shippingCity,
+          shippingState: data.shippingState,
+          shippingPostalCode: data.shippingPostalCode,
+          shippingCountry: data.shippingCountry,
+          description: data.description,
+          cipcRegistrationNumber: saFields.cipcRegistrationNumber,
+          vatRegistrationNumber: saFields.vatRegistrationNumber,
+          bbbeeLevel: saFields.bbbeeLevel,
+          bbbeeExpiryDate: saFields.bbbeeExpiryDate,
+          csdSupplierNumber: saFields.csdSupplierNumber,
+          assignedUserId: data.assignedUserId,
+          customFields: data.customFields,
+        },
+      });
+      return { existing, updated };
+    });
+
+    if (!outcome) {
       res.status(404).json({ error: 'Account not found.' });
       return;
     }
 
-    const saFields = validateAndExtractSaFirmographics(data);
-
-    const updated = await prisma.account.update({
-      where: { id },
-      data: {
-        accountName: data.accountName,
-        domain: data.domain,
-        primaryPhone: data.primaryPhone,
-        secondaryPhone: data.secondaryPhone,
-        email: data.email,
-        website: data.website,
-        industry: data.industry,
-        accountType: data.accountType,
-        rating: data.rating,
-        annualRevenue: data.annualRevenue !== undefined ? Number(data.annualRevenue) : undefined,
-        billingStreet: data.billingStreet,
-        billingCity: data.billingCity,
-        billingState: data.billingState,
-        billingPostalCode: data.billingPostalCode,
-        billingCountry: data.billingCountry,
-        shippingStreet: data.shippingStreet,
-        shippingCity: data.shippingCity,
-        shippingState: data.shippingState,
-        shippingPostalCode: data.shippingPostalCode,
-        shippingCountry: data.shippingCountry,
-        description: data.description,
-        cipcRegistrationNumber: saFields.cipcRegistrationNumber,
-        vatRegistrationNumber: saFields.vatRegistrationNumber,
-        bbbeeLevel: saFields.bbbeeLevel,
-        bbbeeExpiryDate: saFields.bbbeeExpiryDate,
-        csdSupplierNumber: saFields.csdSupplierNumber,
-        assignedUserId: data.assignedUserId,
-        customFields: data.customFields,
-      },
-    });
+    const { existing, updated } = outcome;
 
     dispatchModuleWorkflowEvent(
       tenantId,
@@ -684,13 +697,17 @@ export async function deleteAccount(req: Request, res: Response): Promise<void> 
     const tenantId = req.user!.tenantId;
     const { id } = req.params;
 
-    const existing = await prisma.account.findFirst({ where: { id, tenantId } });
+    const existing = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const found = await tx.account.findFirst({ where: { id, tenantId: canonicalTenantId } });
+      if (!found) return null;
+      await tx.account.delete({ where: { id: found.id } });
+      return found;
+    });
     if (!existing) {
       res.status(404).json({ error: 'Account not found.' });
       return;
     }
 
-    await prisma.account.delete({ where: { id: existing.id } });
     res.json({ message: 'Account deleted successfully.', id });
   } catch (err: any) {
     res.status(500).json({
@@ -707,14 +724,16 @@ export async function deleteAccount(req: Request, res: Response): Promise<void> 
 export async function getContacts(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = req.user!.tenantId;
-    const contacts = await prisma.contact.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        account: { select: { id: true, accountName: true } },
-        assignedUser: { select: { id: true, displayName: true, email: true } },
-      },
-    });
+    const contacts = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.contact.findMany({
+        where: { tenantId: canonicalTenantId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          account: { select: { id: true, accountName: true } },
+          assignedUser: { select: { id: true, displayName: true, email: true } },
+        },
+      })
+    );
     res.json(contacts);
   } catch (err: any) {
     res.status(500).json({
@@ -729,14 +748,16 @@ export async function getContactById(req: Request, res: Response): Promise<void>
     const tenantId = req.user!.tenantId;
     const { id } = req.params;
 
-    const contact = await prisma.contact.findFirst({
-      where: { id, tenantId },
-      include: {
-        account: true,
-        assignedUser: { select: { id: true, displayName: true, email: true } },
-        reportsToContact: { select: { id: true, firstName: true, lastName: true } },
-      },
-    });
+    const contact = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.contact.findFirst({
+        where: { id, tenantId: canonicalTenantId },
+        include: {
+          account: true,
+          assignedUser: { select: { id: true, displayName: true, email: true } },
+          reportsToContact: { select: { id: true, firstName: true, lastName: true } },
+        },
+      })
+    );
 
     if (!contact) {
       res.status(404).json({ error: 'Contact not found.' });
@@ -765,33 +786,35 @@ export async function createContact(req: Request, res: Response): Promise<void> 
     const contactNumber = data.contactNumber || (await nextAutoNumber(tenantId, 'contacts', 'CON-'));
     const assignedUserId = await resolveAssignedUserId(tenantId, data.assignedUserId, userId);
 
-    const contact = await prisma.contact.create({
-      data: {
-        tenantId,
-        contactNumber,
-        salutation: data.salutation,
-        firstName: data.firstName || '',
-        lastName: data.lastName || 'Unknown',
-        accountId: data.accountId,
-        email: data.email,
-        secondaryEmail: data.secondaryEmail,
-        phone: data.phone,
-        mobile: data.mobile,
-        jobTitle: data.jobTitle,
-        department: data.department,
-        reportsToContactId: data.reportsToContactId,
-        mailingStreet: data.mailingStreet,
-        mailingCity: data.mailingCity,
-        mailingState: data.mailingState,
-        mailingPostalCode: data.mailingPostalCode,
-        mailingCountry: data.mailingCountry,
-        isPrimaryContact: Boolean(data.isPrimaryContact),
-        description: data.description,
-        assignedUserId,
-        createdById: userId,
-        customFields: data.customFields || {},
-      },
-    });
+    const contact = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.contact.create({
+        data: {
+          tenantId: canonicalTenantId,
+          contactNumber,
+          salutation: data.salutation,
+          firstName: data.firstName || '',
+          lastName: data.lastName || 'Unknown',
+          accountId: data.accountId,
+          email: data.email,
+          secondaryEmail: data.secondaryEmail,
+          phone: data.phone,
+          mobile: data.mobile,
+          jobTitle: data.jobTitle,
+          department: data.department,
+          reportsToContactId: data.reportsToContactId,
+          mailingStreet: data.mailingStreet,
+          mailingCity: data.mailingCity,
+          mailingState: data.mailingState,
+          mailingPostalCode: data.mailingPostalCode,
+          mailingCountry: data.mailingCountry,
+          isPrimaryContact: Boolean(data.isPrimaryContact),
+          description: data.description,
+          assignedUserId,
+          createdById: userId,
+          customFields: data.customFields || {},
+        },
+      })
+    );
 
     dispatchModuleWorkflowEvent(tenantId, 'contacts', 'on_create', {
       ...contact,
@@ -814,37 +837,39 @@ export async function updateContact(req: Request, res: Response): Promise<void> 
     const { id } = req.params;
     const data = req.body;
 
-    const existing = await prisma.contact.findFirst({ where: { id, tenantId } });
-    if (!existing) {
+    const updated = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const existing = await tx.contact.findFirst({ where: { id, tenantId: canonicalTenantId } });
+      if (!existing) return null;
+      return tx.contact.update({
+        where: { id: existing.id },
+        data: {
+          salutation: data.salutation,
+          firstName: data.firstName,
+          lastName: data.lastName,
+          accountId: data.accountId,
+          email: data.email,
+          secondaryEmail: data.secondaryEmail,
+          phone: data.phone,
+          mobile: data.mobile,
+          jobTitle: data.jobTitle,
+          department: data.department,
+          reportsToContactId: data.reportsToContactId,
+          mailingStreet: data.mailingStreet,
+          mailingCity: data.mailingCity,
+          mailingState: data.mailingState,
+          mailingPostalCode: data.mailingPostalCode,
+          mailingCountry: data.mailingCountry,
+          isPrimaryContact: data.isPrimaryContact !== undefined ? Boolean(data.isPrimaryContact) : undefined,
+          description: data.description,
+          assignedUserId: data.assignedUserId,
+          customFields: data.customFields,
+        },
+      });
+    });
+    if (!updated) {
       res.status(404).json({ error: 'Contact not found.' });
       return;
     }
-
-    const updated = await prisma.contact.update({
-      where: { id },
-      data: {
-        salutation: data.salutation,
-        firstName: data.firstName,
-        lastName: data.lastName,
-        accountId: data.accountId,
-        email: data.email,
-        secondaryEmail: data.secondaryEmail,
-        phone: data.phone,
-        mobile: data.mobile,
-        jobTitle: data.jobTitle,
-        department: data.department,
-        reportsToContactId: data.reportsToContactId,
-        mailingStreet: data.mailingStreet,
-        mailingCity: data.mailingCity,
-        mailingState: data.mailingState,
-        mailingPostalCode: data.mailingPostalCode,
-        mailingCountry: data.mailingCountry,
-        isPrimaryContact: data.isPrimaryContact !== undefined ? Boolean(data.isPrimaryContact) : undefined,
-        description: data.description,
-        assignedUserId: data.assignedUserId,
-        customFields: data.customFields,
-      },
-    });
 
     dispatchModuleWorkflowEvent(tenantId, 'contacts', 'on_update', {
       ...updated,
@@ -866,13 +891,17 @@ export async function deleteContact(req: Request, res: Response): Promise<void> 
     const tenantId = req.user!.tenantId;
     const { id } = req.params;
 
-    const existing = await prisma.contact.findFirst({ where: { id, tenantId } });
+    const existing = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const found = await tx.contact.findFirst({ where: { id, tenantId: canonicalTenantId } });
+      if (!found) return null;
+      await tx.contact.delete({ where: { id: found.id } });
+      return found;
+    });
     if (!existing) {
       res.status(404).json({ error: 'Contact not found.' });
       return;
     }
 
-    await prisma.contact.delete({ where: { id: existing.id } });
     res.json({ message: 'Contact deleted successfully.', id });
   } catch (err: any) {
     res.status(500).json({
@@ -890,15 +919,17 @@ export async function getDeals(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = req.user!.tenantId;
     const tenantCurrency = await getTenantCurrency(tenantId);
-    const deals = await prisma.deal.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        account: { select: { id: true, accountName: true } },
-        contact: { select: { id: true, firstName: true, lastName: true } },
-        assignedUser: { select: { id: true, displayName: true, email: true } },
-      },
-    });
+    const deals = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.deal.findMany({
+        where: { tenantId: canonicalTenantId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          account: { select: { id: true, accountName: true } },
+          contact: { select: { id: true, firstName: true, lastName: true } },
+          assignedUser: { select: { id: true, displayName: true, email: true } },
+        },
+      })
+    );
     const normalizedDeals = deals.map((d) => ({
       ...d,
       currency: tenantCurrency || d.currency || 'USD',
@@ -918,16 +949,18 @@ export async function getDealById(req: Request, res: Response): Promise<void> {
     const tenantCurrency = await getTenantCurrency(tenantId);
     const { id } = req.params;
 
-    const deal = await prisma.deal.findFirst({
-      where: { id, tenantId },
-      include: {
-        account: true,
-        contact: true,
-        assignedUser: { select: { id: true, displayName: true, email: true } },
-        projects: true,
-        quotes: true,
-      },
-    });
+    const deal = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.deal.findFirst({
+        where: { id, tenantId: canonicalTenantId },
+        include: {
+          account: true,
+          contact: true,
+          assignedUser: { select: { id: true, displayName: true, email: true } },
+          projects: true,
+          quotes: true,
+        },
+      })
+    );
 
     if (!deal) {
       res.status(404).json({ error: 'Deal not found.' });
@@ -959,27 +992,51 @@ export async function createDeal(req: Request, res: Response): Promise<void> {
     const dealNumber = data.dealNumber || (await nextAutoNumber(tenantId, 'deals', 'OPP-'));
     const assignedUserId = await resolveAssignedUserId(tenantId, data.assignedUserId, userId);
 
-    const deal = await prisma.deal.create({
-      data: {
-        tenantId,
-        dealNumber,
-        dealName: data.dealName,
-        accountId: data.accountId,
-        contactId: data.contactId || null,
-        amount: data.amount !== undefined ? Number(data.amount) : 0,
-        currency: data.currency || await getTenantCurrency(tenantId),
-        closingDate: data.closingDate ? new Date(data.closingDate) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
-        stage: data.stage || 'prospecting',
-        probability: data.probability !== undefined ? Number(data.probability) : 10,
-        dealType: data.dealType || 'new_business',
-        leadSource: data.leadSource,
-        linkedProjectId: data.linkedProjectId,
-        lostReason: data.lostReason,
-        description: data.description,
-        assignedUserId,
-        createdById: userId,
-        customFields: data.customFields || {},
-      },
+    const dealCurrency = data.currency || (await getTenantCurrency(tenantId));
+    const deal = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const normalizedLinkedProjectId = data.linkedProjectId || null;
+      if (normalizedLinkedProjectId) {
+        const proj = await tx.project.findFirst({
+          where: { id: normalizedLinkedProjectId, tenantId: canonicalTenantId },
+          select: { id: true },
+        });
+        if (!proj) {
+          throw new Error('Associated project not found in active tenant.');
+        }
+      }
+
+      const createdDeal = await tx.deal.create({
+        data: {
+          tenantId: canonicalTenantId,
+          dealNumber,
+          dealName: data.dealName,
+          accountId: data.accountId,
+          contactId: data.contactId || null,
+          amount: data.amount !== undefined ? Number(data.amount) : 0,
+          currency: dealCurrency,
+          closingDate: data.closingDate ? new Date(data.closingDate) : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+          stage: data.stage || 'prospecting',
+          probability: data.probability !== undefined ? Number(data.probability) : 10,
+          dealType: data.dealType || 'new_business',
+          leadSource: data.leadSource,
+          linkedProjectId: normalizedLinkedProjectId,
+          lostReason: data.lostReason,
+          description: data.description,
+          assignedUserId,
+          createdById: userId,
+          customFields: data.customFields || {},
+        },
+      });
+
+      if (normalizedLinkedProjectId) {
+        await syncProjectLinkOnDealChange(tx, canonicalTenantId, {
+          dealId: createdDeal.id,
+          previousLinkedProjectId: null,
+          nextLinkedProjectId: normalizedLinkedProjectId,
+        });
+      }
+
+      return createdDeal;
     });
 
     dispatchModuleWorkflowEvent(tenantId, 'deals', 'on_create', {
@@ -990,6 +1047,10 @@ export async function createDeal(req: Request, res: Response): Promise<void> {
 
     res.status(201).json(deal);
   } catch (err: any) {
+    if (err.message?.includes('not found')) {
+      res.status(404).json({ error: err.message });
+      return;
+    }
     res.status(500).json({
       error: 'Failed to create deal.',
       ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
@@ -1045,13 +1106,17 @@ export async function deleteDeal(req: Request, res: Response): Promise<void> {
     const tenantId = req.user!.tenantId;
     const { id } = req.params;
 
-    const existing = await prisma.deal.findFirst({ where: { id, tenantId } });
+    const existing = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const found = await tx.deal.findFirst({ where: { id, tenantId: canonicalTenantId } });
+      if (!found) return null;
+      await tx.deal.delete({ where: { id: found.id } });
+      return found;
+    });
     if (!existing) {
       res.status(404).json({ error: 'Deal not found.' });
       return;
     }
 
-    await prisma.deal.delete({ where: { id: existing.id } });
     dispatchModuleWorkflowEvent(tenantId, 'deals', 'on_delete', {
       ...existing,
       entityId: existing.id,

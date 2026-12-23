@@ -66,6 +66,7 @@ export async function updateSystemConfig(req: Request, res: Response): Promise<v
       standardFieldOverrides,
       moduleOverrides,
       socialPlatforms,
+      appearance,
     } = req.body;
 
     const existing = await prisma.systemConfig.findUnique({ where: { tenantId } });
@@ -117,6 +118,15 @@ export async function updateSystemConfig(req: Request, res: Response): Promise<v
     if (Array.isArray(socialPlatforms)) {
       mergedCompany._socialPlatforms = socialPlatforms;
     }
+    if (appearance && typeof appearance === 'object') {
+      const candidate = appearance.themeMode;
+      if (candidate === 'dark' || candidate === 'light' || candidate === 'system') {
+        mergedCompany._appearance = {
+          ...(prevRawCompany._appearance || {}),
+          themeMode: candidate,
+        };
+      }
+    }
 
     const mergedModules = {
       ...DEFAULT_ALL_ACTIVE_MODULES,
@@ -153,10 +163,12 @@ export async function updateSystemConfig(req: Request, res: Response): Promise<v
         ? match[0].toUpperCase()
         : String(companyDetails.currency).trim().split(/[\s(]/)[0].toUpperCase();
       try {
-        await prisma.deal.updateMany({
-          where: { tenantId },
-          data: { currency: code },
-        });
+        await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+          tx.deal.updateMany({
+            where: { tenantId: canonicalTenantId },
+            data: { currency: code },
+          })
+        );
       } catch (dealErr) {
         console.warn('[updateSystemConfig] Failed to sync deal currency:', dealErr);
       }
@@ -1065,6 +1077,7 @@ export async function testEmailConnection(req: Request, res: Response): Promise<
         },
         connectionTimeout: 5000,
         greetingTimeout: 5000,
+        socketTimeout: 10000,
       });
       await transporter.verify();
     }
@@ -1178,14 +1191,16 @@ export async function getWorkflowExecutionLogs(req: Request, res: Response): Pro
     const tenantId = getTenantId(req);
     const limit = Math.min(100, Math.max(5, Number(req.query.limit) || 40));
 
-    const entries = await prisma.auditTrailEntry.findMany({
-      where: {
-        tenantId,
-        entityType: 'WorkflowRule',
-      },
-      orderBy: { timestamp: 'desc' },
-      take: limit,
-    });
+    const entries = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.auditTrailEntry.findMany({
+        where: {
+          tenantId: canonicalTenantId,
+          entityType: 'WorkflowRule',
+        },
+        orderBy: { timestamp: 'desc' },
+        take: limit,
+      })
+    );
 
     const logs = entries.map((e) => {
       const state = (e.newState as Record<string, any>) || {};
@@ -1218,21 +1233,23 @@ export async function getUnifiedAuditLogs(req: Request, res: Response): Promise<
     const tenantId = getTenantId(req);
     const limit = Math.min(200, Math.max(10, Number(req.query.limit) || 80));
 
-    const [auditRows, activityRows] = await Promise.all([
-      prisma.auditTrailEntry.findMany({
-        where: {
-          tenantId,
-          entityType: { notIn: ['TaxInvoiceMeta', 'EntityCustomFields'] },
-        },
-        orderBy: { timestamp: 'desc' },
-        take: limit,
-      }),
-      prisma.entityActivityLog.findMany({
-        where: { tenantId },
-        orderBy: { timestamp: 'desc' },
-        take: limit,
-      }),
-    ]);
+    const [auditRows, activityRows] = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      Promise.all([
+        tx.auditTrailEntry.findMany({
+          where: {
+            tenantId: canonicalTenantId,
+            entityType: { notIn: ['TaxInvoiceMeta', 'EntityCustomFields'] },
+          },
+          orderBy: { timestamp: 'desc' },
+          take: limit,
+        }),
+        tx.entityActivityLog.findMany({
+          where: { tenantId: canonicalTenantId },
+          orderBy: { timestamp: 'desc' },
+          take: limit,
+        }),
+      ])
+    );
 
     const unified = [
       ...auditRows.map((a) => ({

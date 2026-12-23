@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { 
   FolderKanban, 
   CheckCircle2, 
@@ -11,10 +12,18 @@ import {
   Save, 
   Loader2,
   Sparkles,
-  Columns3
+  Columns3,
+  Building2,
+  Briefcase,
+  Link2,
+  Unlink,
+  ExternalLink
 } from 'lucide-react';
 import { ProjectWorkspaceMeta, Task, Milestone, TaskStatusColumn } from '../types';
 import { ModuleCustomFieldsSection } from '../../../components/common/ModuleCustomFieldsSection';
+import { EntityLookupModal } from '../../crm/components/EntityLookupModal';
+import { useCurrency } from '../../../context/CurrencyContext';
+import { apiClient } from '../../../services/api';
 
 interface ProjectOverviewProps {
   project: ProjectWorkspaceMeta;
@@ -33,14 +42,80 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = ({
   onUpdateProject,
   onNavigateTab,
 }) => {
+  const navigate = useNavigate();
+  const { formatCurrency } = useCurrency();
   const [isEditingDescription, setIsEditingDescription] = useState(false);
   const [description, setDescription] = useState(project.description || '');
   const [isSaving, setIsSaving] = useState(false);
+  const [lookupModule, setLookupModule] = useState<'accounts' | 'deals' | null>(null);
+  const [isUpdatingLink, setIsUpdatingLink] = useState<'account' | 'deal' | null>(null);
 
   const completedTasks = tasks.filter((t) => t.status === 'done');
   const completionRate = tasks.length > 0 ? Math.round((completedTasks.length / tasks.length) * 100) : 0;
   const completedMilestones = milestones.filter((m) => m.status === 'completed');
   const urgentTasks = tasks.filter((t) => t.priority === 'urgent' && t.status !== 'done');
+
+  const handleSelectCrmEntity = async (selected: { id: string; name: string; record?: any }) => {
+    const activeModule = lookupModule;
+    setLookupModule(null);
+    if (!activeModule) return;
+
+    if (activeModule === 'accounts') {
+      setIsUpdatingLink('account');
+      try {
+        await onUpdateProject({
+          accountId: selected.id,
+          account: selected.record || { id: selected.id, accountName: selected.name },
+        });
+      } finally {
+        setIsUpdatingLink(null);
+      }
+      return;
+    }
+
+    if (activeModule === 'deals') {
+      setIsUpdatingLink('deal');
+      try {
+        const dealRecord = selected.record;
+        const updates: Partial<ProjectWorkspaceMeta> = {
+          dealId: selected.id,
+          deal: dealRecord || { id: selected.id, dealName: selected.name },
+        };
+
+        // Auto-link parent Account if no Account is currently linked
+        if (!project.accountId && dealRecord?.accountId) {
+          let linkedAccount = dealRecord.account || null;
+          if (!linkedAccount) {
+            linkedAccount = await apiClient.get<any>(`/crm/accounts/${dealRecord.accountId}`).catch(() => null);
+          }
+          updates.accountId = dealRecord.accountId;
+          updates.account = linkedAccount || { id: dealRecord.accountId, accountName: dealRecord.accountName || 'Linked Account' };
+        }
+
+        await onUpdateProject(updates);
+      } finally {
+        setIsUpdatingLink(null);
+      }
+    }
+  };
+
+  const handleUnlinkAccount = async () => {
+    setIsUpdatingLink('account');
+    try {
+      await onUpdateProject({ accountId: null, account: null });
+    } finally {
+      setIsUpdatingLink(null);
+    }
+  };
+
+  const handleUnlinkDeal = async () => {
+    setIsUpdatingLink('deal');
+    try {
+      await onUpdateProject({ dealId: null, deal: null });
+    } finally {
+      setIsUpdatingLink(null);
+    }
+  };
 
   const handleSaveDescription = async () => {
     setIsSaving(true);
@@ -133,7 +208,164 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = ({
         </div>
       </div>
 
-      {/* 2. Project Scope Description & Details */}
+      {/* 2. CRM Context & Links (Account & Deal) */}
+      <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800/80 backdrop-blur-xl shadow-lg space-y-4">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Link2 className="w-4 h-4 text-indigo-400" />
+            <h3 className="text-sm font-bold text-slate-100">CRM Context & Links</h3>
+          </div>
+          <span className="text-[11px] font-mono text-slate-500">
+            Syncs with CRM Linked Projects
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {/* Linked Account */}
+          <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 flex flex-col justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
+                  <Building2 className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
+                    CRM Account
+                  </div>
+                  {project.accountId ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/crm/accounts/${project.accountId}`)}
+                      className="text-sm font-semibold text-white hover:text-indigo-400 transition-colors flex items-center gap-1.5 truncate max-w-full text-left"
+                    >
+                      <span className="truncate">
+                        {project.account?.accountName || project.account?.name || project.account?.accountNumber || 'Linked Account'}
+                      </span>
+                      <ExternalLink className="w-3 h-3 shrink-0 text-slate-400" />
+                    </button>
+                  ) : (
+                    <div className="text-xs text-slate-400 italic">No account linked</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {project.accountId && (project.account?.industry || project.account?.accountNumber || project.account?.email) && (
+              <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
+                {project.account.accountNumber && (
+                  <span className="font-mono text-slate-500">{project.account.accountNumber}</span>
+                )}
+                {project.account.industry && <span>• {project.account.industry}</span>}
+                {project.account.email && <span>• {project.account.email}</span>}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isUpdatingLink === 'account'}
+                onClick={() => setLookupModule('accounts')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition-colors disabled:opacity-50"
+              >
+                {isUpdatingLink === 'account' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5 text-indigo-400" />
+                )}
+                <span>{project.accountId ? 'Change Account' : 'Link Account'}</span>
+              </button>
+              {project.accountId && (
+                <button
+                  type="button"
+                  disabled={isUpdatingLink === 'account'}
+                  onClick={handleUnlinkAccount}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 text-xs font-medium border border-slate-800 hover:border-rose-500/30 transition-colors disabled:opacity-50"
+                  title="Unlink Account"
+                >
+                  <Unlink className="w-3.5 h-3.5" />
+                  <span>Unlink</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* Linked Deal */}
+          <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800/80 flex flex-col justify-between gap-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                  <Briefcase className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11px] font-mono uppercase tracking-wider text-slate-500">
+                    CRM Deal
+                  </div>
+                  {project.dealId ? (
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/crm/deals/${project.dealId}`)}
+                      className="text-sm font-semibold text-white hover:text-indigo-400 transition-colors flex items-center gap-1.5 truncate max-w-full text-left"
+                    >
+                      <span className="truncate">
+                        {project.deal?.dealName || project.deal?.dealNumber || 'Linked Deal'}
+                      </span>
+                      <ExternalLink className="w-3 h-3 shrink-0 text-slate-400" />
+                    </button>
+                  ) : (
+                    <div className="text-xs text-slate-400 italic">No deal linked</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {project.dealId && (project.deal?.stage || project.deal?.amount !== undefined || project.deal?.dealNumber) && (
+              <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-x-2 gap-y-1">
+                {project.deal.dealNumber && (
+                  <span className="font-mono text-slate-500">{project.deal.dealNumber}</span>
+                )}
+                {project.deal.amount !== undefined && (
+                  <span className="text-emerald-400 font-semibold">
+                    • {formatCurrency(Number(project.deal.amount || 0))}
+                  </span>
+                )}
+                {project.deal.stage && (
+                  <span className="capitalize">• {project.deal.stage.replace(/_/g, ' ')}</span>
+                )}
+              </div>
+            )}
+
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                type="button"
+                disabled={isUpdatingLink === 'deal'}
+                onClick={() => setLookupModule('deals')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium border border-slate-700 transition-colors disabled:opacity-50"
+              >
+                {isUpdatingLink === 'deal' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Link2 className="w-3.5 h-3.5 text-emerald-400" />
+                )}
+                <span>{project.dealId ? 'Change Deal' : 'Link Deal'}</span>
+              </button>
+              {project.dealId && (
+                <button
+                  type="button"
+                  disabled={isUpdatingLink === 'deal'}
+                  onClick={handleUnlinkDeal}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-rose-500/10 text-slate-400 hover:text-rose-400 text-xs font-medium border border-slate-800 hover:border-rose-500/30 transition-colors disabled:opacity-50"
+                  title="Unlink Deal"
+                >
+                  <Unlink className="w-3.5 h-3.5" />
+                  <span>Unlink</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Project Scope Description & Details */}
       <div className="p-6 rounded-2xl bg-slate-900/80 border border-slate-800/80 backdrop-blur-xl shadow-lg space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -315,6 +547,15 @@ export const ProjectOverview: React.FC<ProjectOverviewProps> = ({
           void onUpdateProject({ customFields: nextCustomFields } as any);
         }}
         compact
+      />
+
+      {/* CRM Account / Deal Lookup Modal */}
+      <EntityLookupModal
+        isOpen={lookupModule !== null}
+        onClose={() => setLookupModule(null)}
+        targetModule={lookupModule || 'accounts'}
+        title={lookupModule === 'deals' ? 'Link CRM Deal to Project' : 'Link CRM Account to Project'}
+        onSelect={handleSelectCrmEntity}
       />
     </div>
   );

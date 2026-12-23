@@ -2,134 +2,130 @@
 @import "tailwindcss/components";
 @import "tailwindcss/utilities";
 
+/* =========================================================================
+   NU-SUITE Semantic Theme Tokens
+   - Neutral Charcoal/Graphite scale anchored to logo fill (#676767)
+   - Electric Lime (#7AF400) strictly reserved for subtle accents
+   - :root = Light Mode | .dark = Dark Mode (Default)
+   ========================================================================= */
+
 :root {
   font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
   color-scheme: light;
+
+  /* Light Mode Neutral Scale (inverted polarity to match dark-first component classes) */
+  --slate-50: 9 9 11;        /* #09090B - Strongest text */
+  --slate-100: 24 24 27;     /* #18181B - Primary text */
+  --slate-200: 39 39 42;     /* #27272A - Secondary strong text */
+  --slate-300: 63 63 70;     /* #3F3F46 - Body/label text */
+  --slate-400: 82 82 91;     /* #52525B - Muted text / icons */
+  --slate-500: 113 113 122;  /* #71717A - Subtle text / placeholders */
+  --slate-600: 212 212 216;  /* #D4D4D8 - Strong borders */
+  --slate-700: 228 228 231;  /* #E4E4E7 - Standard borders / dividers */
+  --slate-800: 240 240 242;  /* #F0F0F2 - Elevated controls / inputs */
+  --slate-900: 255 255 255;  /* #FFFFFF - Card / sidebar / header surface */
+  --slate-950: 247 247 248;  /* #F7F7F8 - App canvas background */
+
+  --accent-text: 62 124 0;   /* #3E7C00 - Accessible lime text on light surfaces */
+  --accent-ring: rgba(122, 244, 0, 0.35);
+
+  --surface-canvas: #F7F7F8;
+  --surface-card: #FFFFFF;
+  --surface-glass: rgba(255, 255, 255, 0.92);
+  --border-glass: #E4E4E7;
+  --scrollbar-track: #F0F0F2;
+  --scrollbar-thumb: #D4D4D8;
+  --scrollbar-thumb-hover: #A1A1AA;
+  --input-bg: #FFFFFF;
+  --input-border: #D4D4D8;
+  --input-text: #18181B;
+  --input-placeholder: #71717A;
+  --scrim-bg: rgba(9, 9, 11, 0.45);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Dark Mode Pure Neutral Charcoal/Graphite Scale */
+  --slate-50: 250 250 250;   /* #FAFAFA - Strongest text */
+  --slate-100: 244 244 245;  /* #F4F4F5 - Primary text */
+  --slate-200: 212 212 216;  /* #D4D4D8 - Secondary strong text */
+  --slate-300: 161 161 170;  /* #A1A1AA - Label / muted strong text */
+  --slate-400: 132 132 140;  /* #84848C - Muted text / icons */
+  --slate-500: 103 103 103;  /* #676767 - Logo Charcoal Grey */
+  --slate-600: 63 63 70;     /* #3F3F46 - Subtle strong borders */
+  --slate-700: 42 42 46;     /* #2A2A2E - Standard borders / dividers */
+  --slate-800: 28 28 31;     /* #1C1C1F - Elevated controls / hover rows */
+  --slate-900: 20 20 22;     /* #141416 - Card / sidebar / header surface */
+  --slate-950: 10 10 11;     /* #0A0A0B - App canvas background */
+
+  --accent-text: 122 244 0;  /* #7AF400 - Exact NU-SUITE electric lime */
+  --accent-ring: rgba(122, 244, 0, 0.28);
+
+  --surface-canvas: #0A0A0B;
+  --surface-card: #141416;
+  --surface-glass: rgba(20, 20, 22, 0.88);
+  --border-glass: #2A2A2E;
+  --scrollbar-track: #0A0A0B;
+  --scrollbar-thumb: #2A2A2E;
+  --scrollbar-thumb-hover: #676767;
+  --input-bg: #141416;
+  --input-border: #2A2A2E;
+  --input-text: #F4F4F5;
+  --input-placeholder: #71717A;
+  --scrim-bg: rgba(0, 0, 0, 0.72);
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: #f8fafc;
-  color: #000000;
+  background-color: var(--surface-canvas);
+  color: rgb(var(--slate-100));
   overflow-x: hidden;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-/* Light Mode Scrollbars */
+/* Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: var(--scrollbar-track);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: var(--scrollbar-thumb-hover);
 }
 
-/* Light Mode Glassmorphism & Panel Styling */
+/* Glassmorphism & Card Panels */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.95);
+  background: var(--surface-glass);
   backdrop-filter: blur(16px);
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+  border: 1px solid var(--border-glass);
+  box-shadow: 0 2px 10px 0 rgba(0, 0, 0, 0.12);
 }
 
 .glass-card {
-  background: #ffffff;
+  background: var(--surface-card);
   backdrop-filter: blur(8px);
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px 0 rgba(0, 0, 0, 0.02);
+  border: 1px solid var(--border-glass);
+  box-shadow: 0 2px 8px 0 rgba(0, 0, 0, 0.08);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .glass-card:hover {
-  border-color: rgba(99, 102, 241, 0.4);
-  box-shadow: 0 10px 25px -5px rgba(99, 102, 241, 0.08), 0 8px 10px -6px rgba(99, 102, 241, 0.04);
+  border-color: rgba(122, 244, 0, 0.32);
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(122, 244, 0, 0.08);
 }
 
-/* =========================================================================
-   Universal Black Text System
-   ========================================================================= */
-
-/* Base Headings & Elements */
-h1, h2, h3, h4, h5, h6,
-p, span, div, label, li,
-td, th, dd, dt, blockquote, figcaption,
-small, b, strong, i, em {
-  color: #000000;
-}
-
-/* Slate, Gray, Zinc, Neutral Tailwind Palette Overrides -> Pure Black */
-.text-slate-50,
-.text-slate-100,
-.text-slate-200,
-.text-slate-300,
-.text-slate-400,
-.text-slate-500,
-.text-slate-600,
-.text-slate-700,
-.text-slate-800,
-.text-slate-900,
-.text-slate-950,
-.text-gray-50,
-.text-gray-100,
-.text-gray-200,
-.text-gray-300,
-.text-gray-400,
-.text-gray-500,
-.text-gray-600,
-.text-gray-700,
-.text-gray-800,
-.text-gray-900,
-.text-zinc-50,
-.text-zinc-100,
-.text-zinc-200,
-.text-zinc-300,
-.text-zinc-400,
-.text-zinc-500,
-.text-zinc-600,
-.text-zinc-700,
-.text-zinc-800,
-.text-zinc-900,
-.text-neutral-50,
-.text-neutral-100,
-.text-neutral-200,
-.text-neutral-300,
-.text-neutral-400,
-.text-neutral-500,
-.text-neutral-600,
-.text-neutral-700,
-.text-neutral-800,
-.text-neutral-900,
-.text-black {
-  color: #000000 !important;
-}
-
-/* Standalone / Card / Form text-white elements */
-h1.text-white,
-h2.text-white,
-h3.text-white,
-h4.text-white,
-h5.text-white,
-h6.text-white,
-p.text-white,
-strong.text-white,
-label.text-white,
-td.text-white,
-th.text-white,
-div.text-white:not(button *):not(a.bg-indigo-600 *):not(a.bg-purple-600 *):not([class*="bg-indigo-6"] *):not([class*="bg-rose-6"] *):not([class*="bg-emerald-6"] *):not([class*="bg-amber-6"] *):not([class*="bg-purple-6"] *):not([class*="bg-blue-6"] *):not([class*="bg-gradient-to-"] *),
-span.text-white:not(button *):not(a.bg-indigo-600 *):not(a.bg-purple-600 *):not([class*="bg-indigo-6"] *):not([class*="bg-rose-6"] *):not([class*="bg-emerald-6"] *):not([class*="bg-amber-6"] *):not([class*="bg-purple-6"] *):not([class*="bg-blue-6"] *):not([class*="bg-gradient-to-"] *) {
-  color: #000000 !important;
-}
-
-/* Form inputs & controls base styling */
+/* Form Controls */
 input[type="text"],
 input[type="email"],
 input[type="number"],
@@ -141,276 +137,147 @@ input[type="date"],
 input[type="datetime-local"],
 select,
 textarea {
-  color: #000000 !important;
-  background-color: #ffffff !important;
-  border-color: #cbd5e1 !important;
+  color: var(--input-text);
+  background-color: var(--input-bg);
+  border-color: var(--input-border);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: #6366f1 !important;
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.15) !important;
+  border-color: #7AF400 !important;
+  box-shadow: 0 0 0 2px var(--accent-ring) !important;
+  outline: none;
 }
 
 input::placeholder,
 textarea::placeholder {
-  color: #475569 !important;
+  color: var(--input-placeholder);
 }
 
 select option {
-  color: #000000 !important;
-  background-color: #ffffff !important;
+  color: var(--input-text);
+  background-color: var(--surface-card);
 }
 
-/* Modal backdrop scrim */
-.bg-slate-950\/80,
+/* Modal Backdrop Scrim */
 .bg-black\/70,
 .bg-black\/80 {
-  background-color: rgba(15, 23, 42, 0.45) !important;
+  background-color: var(--scrim-bg) !important;
 }
 
-/* Solid colored buttons & gradients retain crisp white text for high contrast */
-button.bg-indigo-600,
-button.bg-indigo-500,
-button.bg-purple-600,
-button.bg-purple-500,
-button.bg-rose-600,
-button.bg-rose-500,
-button.bg-emerald-600,
-button.bg-emerald-500,
-button.bg-amber-600,
-button.bg-amber-500,
-button.bg-blue-600,
-button.bg-blue-500,
-a.bg-indigo-600,
-a.bg-purple-600,
-a.bg-rose-600,
-a.bg-emerald-600,
-.bg-indigo-600,
-.bg-purple-600,
-.bg-rose-600,
-.bg-emerald-600,
-.bg-amber-600,
-.bg-blue-600,
-[class*="bg-gradient-to-r"],
-[class*="bg-gradient-to-tr"] {
-  color: #ffffff !important;
+/* Light Mode Contrast Safety for Legacy Dark-First text-white Headings/Labels */
+:root:not(.dark) h1.text-white,
+:root:not(.dark) h2.text-white,
+:root:not(.dark) h3.text-white,
+:root:not(.dark) h4.text-white,
+:root:not(.dark) h5.text-white,
+:root:not(.dark) h6.text-white,
+:root:not(.dark) p.text-white,
+:root:not(.dark) strong.text-white,
+:root:not(.dark) label.text-white,
+:root:not(.dark) td.text-white,
+:root:not(.dark) th.text-white,
+:root:not(.dark) div.text-white:not(button *):not([class*="bg-indigo-6"] *):not([class*="bg-rose-6"] *):not([class*="bg-emerald-6"] *):not([class*="bg-amber-6"] *):not([class*="bg-purple-6"] *):not([class*="bg-blue-6"] *):not([class*="bg-zinc-9"] *):not([class*="bg-zinc-8"] *):not([class*="bg-brand-"] *):not([class*="bg-gradient-to-"] *),
+:root:not(.dark) span.text-white:not(button *):not([class*="bg-indigo-6"] *):not([class*="bg-rose-6"] *):not([class*="bg-emerald-6"] *):not([class*="bg-amber-6"] *):not([class*="bg-purple-6"] *):not([class*="bg-blue-6"] *):not([class*="bg-zinc-9"] *):not([class*="bg-zinc-8"] *):not([class*="bg-brand-"] *):not([class*="bg-gradient-to-"] *) {
+  color: rgb(var(--slate-100));
 }
 
-button.bg-indigo-600 *,
-button.bg-purple-600 *,
-button.bg-rose-600 *,
-button.bg-emerald-600 *,
-button.bg-amber-600 *,
-button.bg-blue-600 *,
-[class*="bg-gradient-to-r"] *,
-[class*="bg-gradient-to-tr"] * {
-  color: #ffffff;
+/* Light Mode Pastel Badge Readability */
+:root:not(.dark) .bg-indigo-500\/20,
+:root:not(.dark) .bg-indigo-500\/10,
+:root:not(.dark) .bg-indigo-950\/60,
+:root:not(.dark) .bg-indigo-950\/40,
+:root:not(.dark) .bg-indigo-950\/30 {
+  background-color: #f4f4f5;
+  border-color: #d4d4d8;
 }
 
-/* Color Accents & Badges High Contrast */
-.text-indigo-300,
-.text-indigo-400,
-.text-indigo-500,
-.text-indigo-600,
-.text-indigo-700 {
-  color: #000000 !important;
+:root:not(.dark) .bg-emerald-500\/20,
+:root:not(.dark) .bg-emerald-500\/10,
+:root:not(.dark) .bg-emerald-950\/60,
+:root:not(.dark) .bg-emerald-950\/40,
+:root:not(.dark) .bg-emerald-950\/30,
+:root:not(.dark) .bg-emerald-950\/20 {
+  background-color: #ecfdf5;
+  border-color: #a7f3d0;
 }
 
-.text-emerald-300,
-.text-emerald-400,
-.text-emerald-500,
-.text-emerald-600,
-.text-emerald-700 {
-  color: #000000 !important;
+:root:not(.dark) .bg-amber-500\/20,
+:root:not(.dark) .bg-amber-500\/10,
+:root:not(.dark) .bg-amber-950\/60,
+:root:not(.dark) .bg-amber-950\/40,
+:root:not(.dark) .bg-amber-950\/30,
+:root:not(.dark) .bg-amber-950\/20 {
+  background-color: #fffbeb;
+  border-color: #fde68a;
 }
 
-.text-amber-300,
-.text-amber-400,
-.text-amber-500,
-.text-amber-600,
-.text-amber-700 {
-  color: #000000 !important;
+:root:not(.dark) .bg-rose-500\/20,
+:root:not(.dark) .bg-rose-500\/10,
+:root:not(.dark) .bg-rose-950\/60,
+:root:not(.dark) .bg-rose-950\/40,
+:root:not(.dark) .bg-rose-950\/30,
+:root:not(.dark) .bg-rose-950\/20 {
+  background-color: #fff1f2;
+  border-color: #fecdd3;
 }
 
-.text-rose-300,
-.text-rose-400,
-.text-rose-500,
-.text-rose-600,
-.text-rose-700 {
-  color: #000000 !important;
+:root:not(.dark) .bg-sky-500\/20,
+:root:not(.dark) .bg-sky-500\/10,
+:root:not(.dark) .bg-sky-950\/40,
+:root:not(.dark) .bg-sky-950\/30 {
+  background-color: #f0f9ff;
+  border-color: #bae6fd;
 }
 
-.text-sky-300,
-.text-sky-400,
-.text-sky-500,
-.text-sky-600,
-.text-sky-700 {
-  color: #000000 !important;
+:root:not(.dark) .bg-purple-500\/20,
+:root:not(.dark) .bg-purple-500\/10,
+:root:not(.dark) .bg-purple-950\/40 {
+  background-color: #f4f4f5;
+  border-color: #d4d4d8;
 }
 
-.text-violet-300,
-.text-violet-400,
-.text-violet-500,
-.text-violet-600,
-.text-violet-700 {
-  color: #000000 !important;
+:root:not(.dark) .bg-blue-500\/20,
+:root:not(.dark) .bg-blue-500\/10,
+:root:not(.dark) .bg-blue-950\/40 {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
 }
 
-.text-blue-300,
-.text-blue-400,
-.text-blue-500,
-.text-blue-600,
-.text-blue-700 {
-  color: #000000 !important;
-}
-
-.text-purple-300,
-.text-purple-400,
-.text-purple-500,
-.text-purple-600,
-.text-purple-700 {
-  color: #000000 !important;
-}
-
-.text-teal-300,
-.text-teal-400,
-.text-teal-500,
-.text-teal-600,
-.text-teal-700 {
-  color: #000000 !important;
-}
-
-.text-cyan-300,
-.text-cyan-400,
-.text-cyan-500,
-.text-cyan-600,
-.text-cyan-700 {
-  color: #000000 !important;
-}
-
-/* Pastel Badge backgrounds */
-.bg-indigo-500\/20,
-.bg-indigo-500\/10,
-.bg-indigo-950\/60,
-.bg-indigo-950\/40,
-.bg-indigo-950\/30 {
-  background-color: #eef2ff !important;
-  color: #4338ca !important;
-  border-color: #c7d2fe !important;
-}
-
-.bg-emerald-500\/20,
-.bg-emerald-500\/10,
-.bg-emerald-950\/60,
-.bg-emerald-950\/40,
-.bg-emerald-950\/30,
-.bg-emerald-950\/20 {
-  background-color: #ecfdf5 !important;
-  color: #047857 !important;
-  border-color: #a7f3d0 !important;
-}
-
-.bg-amber-500\/20,
-.bg-amber-500\/10,
-.bg-amber-950\/60,
-.bg-amber-950\/40,
-.bg-amber-950\/30,
-.bg-amber-950\/20 {
-  background-color: #fffbeb !important;
-  color: #000000 !important;
-  border-color: #fde68a !important;
-}
-
-.bg-rose-500\/20,
-.bg-rose-500\/10,
-.bg-rose-950\/60,
-.bg-rose-950\/40,
-.bg-rose-950\/30,
-.bg-rose-950\/20 {
-  background-color: #fff1f2 !important;
-  color: #000000 !important;
-  border-color: #fecdd3 !important;
-}
-
-.bg-sky-500\/20,
-.bg-sky-500\/10,
-.bg-sky-950\/40,
-.bg-sky-950\/30 {
-  background-color: #f0f9ff !important;
-  color: #000000 !important;
-  border-color: #bae6fd !important;
-}
-
-.bg-violet-500\/20,
-.bg-violet-500\/10,
-.bg-violet-950\/40 {
-  background-color: #f5f3ff !important;
-  color: #000000 !important;
-  border-color: #ddd6fe !important;
-}
-
-.bg-purple-500\/20,
-.bg-purple-500\/10,
-.bg-purple-950\/40 {
-  background-color: #faf5ff !important;
-  color: #000000 !important;
-  border-color: #e9d5ff !important;
-}
-
-.bg-blue-500\/20,
-.bg-blue-500\/10,
-.bg-blue-950\/40 {
-  background-color: #eff6ff !important;
-  color: #000000 !important;
-  border-color: #bfdbfe !important;
-}
-
-/* Secondary Button and Panel Backgrounds */
-.bg-slate-900\/60,
-.bg-slate-900\/80,
-.bg-slate-900\/90,
-.bg-slate-900 {
-  background-color: #ffffff;
-}
-
-.bg-slate-950\/60,
-.bg-slate-950\/80,
-.bg-slate-950 {
-  background-color: #f8fafc;
-}
-
-.bg-slate-800\/40,
-.bg-slate-800\/60,
-.bg-slate-800\/70,
-.bg-slate-800\/80,
-.bg-slate-800 {
-  background-color: #f1f5f9;
-}
-
-.border-slate-800,
-.border-slate-700,
-.border-slate-700\/80,
-.border-slate-700\/60,
-.border-slate-700\/50 {
-  border-color: #e2e8f0;
-}
-
-/* Table Headers and Data Cells */
+/* Table Defaults */
 table thead th {
-  color: #000000 !important;
-  background-color: #f1f5f9 !important;
-  border-color: #e2e8f0 !important;
+  color: rgb(var(--slate-200));
+  background-color: rgb(var(--slate-800));
+  border-color: rgb(var(--slate-700));
 }
 
 table tbody td {
-  color: #000000 !important;
-  border-color: #f1f5f9 !important;
+  color: rgb(var(--slate-100));
+  border-color: rgb(var(--slate-700));
 }
 
 table tbody tr:hover {
-  background-color: #f8fafc;
+  background-color: rgb(var(--slate-800) / 0.5);
+}
+
+/* NU-SUITE Subtle Accent Helpers */
+.nu-lime-dot {
+  background-color: #7AF400;
+  box-shadow: 0 0 8px rgba(122, 244, 0, 0.55);
+}
+
+.nu-primary-btn {
+  background-color: #27272a;
+  color: #fafafa;
+  border: 1px solid rgba(122, 244, 0, 0.35);
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.nu-primary-btn:hover {
+  background-color: #3f3f46;
+  border-color: rgba(122, 244, 0, 0.7);
+  box-shadow: 0 0 14px rgba(122, 244, 0, 0.14);
 }
 
 /* Animations */

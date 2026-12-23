@@ -3,13 +3,13 @@ import bcrypt from 'bcryptjs';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { z } from 'zod';
 import { prisma } from '../config/db.js';
+import { assertStrongProductionSecret } from '../config/env.js';
 import { AuthUserClaims } from '../types/auth.js';
 
-if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
-  throw new Error('[FATAL SECURITY EXCEPTION] JWT_SECRET must be explicitly defined in environment variables for production execution.');
-}
+const JWT_SECRET_PLACEHOLDER = 'super_secret_jwt_key_change_in_production_32chars_min';
+assertStrongProductionSecret('JWT_SECRET', process.env.JWT_SECRET, [JWT_SECRET_PLACEHOLDER]);
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production_32chars_min';
+const JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET_PLACEHOLDER;
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
 function generateToken(claims: AuthUserClaims): string {
@@ -22,7 +22,7 @@ function generateToken(claims: AuthUserClaims): string {
 // Request validation schemas
 const registerSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: z.string().min(10, 'Password must be at least 10 characters'),
   displayName: z.string().min(2, 'Display name must be at least 2 characters'),
   tenantName: z.string().min(2, 'Organization / Tenant name is required'),
   domain: z.string().optional(),
@@ -36,7 +36,7 @@ const loginSchema = z.object({
 
 const inviteUserSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  password: z.string().min(10, 'Password must be at least 10 characters'),
   displayName: z.string().min(2, 'Display name is required'),
   role: z.string().default('developer'),
   isTenantAdmin: z.boolean().default(false),
@@ -127,9 +127,9 @@ export async function register(req: Request, res: Response): Promise<void> {
           companyDetails: {
             name: tenantName,
             domain: domain || '',
-            timezone: 'UTC',
-            currency: 'USD',
-            fiscalYearStart: 'January',
+            timezone: 'Africa/Johannesburg',
+            currency: 'ZAR',
+            fiscalYearStart: 'March',
           },
           activeModules: {
             projects: true,
@@ -368,6 +368,29 @@ export async function inviteUser(req: Request, res: Response): Promise<void> {
     if (existing) {
       res.status(409).json({ error: 'A user with this email address already exists.' });
       return;
+    }
+
+    // Verify optional profileId & roleId belong to the authenticated tenant (prevents cross-tenant FK linkage)
+    if (profileId) {
+      const profile = await prisma.profile.findFirst({
+        where: { id: profileId, tenantId: req.user.tenantId },
+        select: { id: true },
+      });
+      if (!profile) {
+        res.status(404).json({ error: 'Assigned profile not found in tenant.' });
+        return;
+      }
+    }
+
+    if (roleId) {
+      const roleRecord = await prisma.role.findFirst({
+        where: { id: roleId, tenantId: req.user.tenantId },
+        select: { id: true },
+      });
+      if (!roleRecord) {
+        res.status(404).json({ error: 'Assigned role not found in tenant.' });
+        return;
+      }
     }
 
     const salt = await bcrypt.genSalt(10);

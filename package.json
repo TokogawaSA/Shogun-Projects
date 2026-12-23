@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit && npm --prefix server run typecheck",
     "build": "tsc && vite build",
     "build:all": "npm run build && npm --prefix server run build",
+    "start:prod": "npx prisma migrate deploy --schema=server/prisma/schema.prisma && node server/dist/index.js",
     "package:cpanel": "node scripts/package-cpanel.js",
     "preview": "vite preview"
   },

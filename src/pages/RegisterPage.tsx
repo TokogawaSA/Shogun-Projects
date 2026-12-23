@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { ShieldCheck, Mail, Lock, User, Building, ArrowRight, Loader2, Globe, CheckCircle2 } from 'lucide-react';
+import { Mail, Lock, User, Building, ArrowRight, Loader2, Globe, CheckCircle2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { NuSuiteLogo } from '../components/NuSuiteLogo';
 
 export const RegisterPage: React.FC = () => {
   const navigate = useNavigate();
@@ -50,25 +51,25 @@ export const RegisterPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen w-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 relative overflow-hidden font-sans selection:bg-indigo-500 selection:text-white">
-      {/* Background Decorative Orbs */}
-      <div className="absolute -top-40 -right-40 w-96 h-96 bg-indigo-600/20 rounded-full blur-3xl pointer-events-none"></div>
-      <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-emerald-600/20 rounded-full blur-3xl pointer-events-none"></div>
+    <div className="min-h-screen w-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 relative overflow-hidden font-sans selection:bg-[#7AF400]/25 selection:text-slate-50">
+      {/* Background Subtle Decorative Glows */}
+      <div className="absolute -top-40 -right-40 w-96 h-96 bg-[#7AF400]/5 rounded-full blur-3xl pointer-events-none"></div>
+      <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-[#676767]/10 rounded-full blur-3xl pointer-events-none"></div>
 
       <div className="relative w-full max-w-lg space-y-6 z-10 my-8">
         {/* Brand / Header */}
-        <div className="text-center space-y-2">
-          <div className="inline-flex items-center justify-center p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 shadow-xl shadow-indigo-500/10 mb-1">
-            <ShieldCheck className="w-8 h-8 text-indigo-400" />
+        <div className="text-center space-y-3">
+          <div className="flex justify-center">
+            <NuSuiteLogo size="lg" />
           </div>
-          <h1 className="text-2xl font-bold text-white tracking-tight">Provision Workspace</h1>
+          <h1 className="text-2xl font-bold text-slate-100 tracking-tight">Provision Workspace</h1>
           <p className="text-xs text-slate-400">
-            Initialize an isolated Multi-Tenant Organization & Admin User
+            Initialize an isolated NU-SUITE Organization & Admin User
           </p>
         </div>
 
         {/* Main Card */}
-        <div className="p-8 rounded-3xl bg-slate-900/80 border border-slate-800 shadow-2xl backdrop-blur-xl space-y-6">
+        <div className="p-8 rounded-3xl bg-slate-900/85 border border-slate-700 shadow-elevated backdrop-blur-xl space-y-6">
           <div className="space-y-1 text-center">
             <h2 className="text-lg font-bold text-white tracking-tight">Create Organization Workspace</h2>
             <p className="text-xs text-slate-400">Start managing projects, CRM entities & automation workflows</p>

@@ -102,6 +102,11 @@ const CompanyBrandingView = lazy(() =>
     default: m.CompanyBrandingView,
   }))
 );
+const AppearanceView = lazy(() =>
+  import('../modules/settings/views/AppearanceView').then((m) => ({
+    default: m.AppearanceView,
+  }))
+);
 const CurrencyFiscalView = lazy(() =>
   import('../modules/settings/views/SystemViews').then((m) => ({
     default: m.CurrencyFiscalView,
@@ -166,6 +171,7 @@ export const renderSettingsRoutes = () => (
     <Route path="communication/*" element={<OutgoingEmailConfig />} />
 
     <Route path="system/company" element={<CompanyBrandingView />} />
+    <Route path="system/appearance" element={<AppearanceView />} />
     <Route path="system/fiscal" element={<CurrencyFiscalView />} />
     <Route path="system/audit" element={<AuditTrailView />} />
     <Route path="system/popia" element={<PopiaGovernanceView />} />

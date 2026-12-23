@@ -1,12 +1,12 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { assertStrongProductionSecret } from '../config/env.js';
 import { AuthUserClaims, EXTERNAL_CLIENT_ROLE } from '../types/auth.js';
 
-if (process.env.NODE_ENV === 'production' && !process.env.JWT_SECRET) {
-  throw new Error('[FATAL SECURITY EXCEPTION] JWT_SECRET must be explicitly defined in environment variables for production execution.');
-}
+const JWT_SECRET_PLACEHOLDER = 'super_secret_jwt_key_change_in_production_32chars_min';
+assertStrongProductionSecret('JWT_SECRET', process.env.JWT_SECRET, [JWT_SECRET_PLACEHOLDER]);
 
-export const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production_32chars_min';
+export const JWT_SECRET = process.env.JWT_SECRET || JWT_SECRET_PLACEHOLDER;
 
 function decodeBearerClaims(req: Request, res: Response): AuthUserClaims | null {
   const authHeader = req.headers.authorization;

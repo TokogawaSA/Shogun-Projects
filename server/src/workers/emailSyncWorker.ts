@@ -3,6 +3,7 @@ import { getSharedWorkerBaseRedis } from '../config/redis.js';
 import { prisma } from '../config/db.js';
 import { QUEUE_NAMES, getEmailSyncQueue } from '../queues/index.js';
 import { withPopiaRlsTx } from '../utils/popiaTenantRls.js';
+import { logError, logWarn } from '../infra/logger.js';
 import {
   createEmailExchangeAdapter,
   decryptEmailCredentials,
@@ -116,7 +117,7 @@ export async function renewMicrosoftGraphSubscriptions(notificationUrl?: string)
   return { renewedCount };
 }
 
-export function createEmailSyncWorker(): Worker {
+export function createEmailSyncWorker(concurrency = 5): Worker {
   const worker = new Worker(
     QUEUE_NAMES.EMAIL_SYNC,
     async (job: Job<EmailSyncJobPayload>) => {
@@ -132,7 +133,7 @@ export function createEmailSyncWorker(): Worker {
     },
     {
       connection: getSharedWorkerBaseRedis(),
-      concurrency: 5,
+      concurrency,
     }
   );
 
@@ -148,8 +149,12 @@ export function createEmailSyncWorker(): Worker {
     )
     .catch(() => {});
 
+  worker.on('failed', (job, err) => {
+    logError('EmailSyncWorker', `Job ${job?.id} failed`, { jobId: job?.id, error: err?.message });
+  });
+
   worker.on('error', (err) => {
-    console.warn('[EmailSyncWorker Warning]:', err.message);
+    logWarn('EmailSyncWorker', 'Worker Redis connection issue', { error: err?.message });
   });
 
   return worker;

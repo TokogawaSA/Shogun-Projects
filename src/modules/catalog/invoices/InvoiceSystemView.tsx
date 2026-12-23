@@ -12,6 +12,7 @@ import {
   Trash2,
   CheckCircle2,
   ExternalLink,
+  Mail,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { useAuth } from '../../../context/AuthContext';
@@ -32,6 +33,8 @@ import {
 import { Account, Contact } from '../../../types/crmEntities';
 import { DocumentPartiesAndDatesSection } from '../components/DocumentPartiesAndDatesSection';
 import { DocumentPreviewCard } from '../components/DocumentPreviewCard';
+import { SendViaWhatsAppButton } from '../../../components/SendViaWhatsAppButton';
+import { SendDocumentEmailModal } from '../components/SendDocumentEmailModal';
 import { RecordPaymentModal } from './RecordPaymentModal';
 import { QuoteToInvoiceModal } from '../lineItems/QuoteToInvoiceModal';
 import {
@@ -150,6 +153,7 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
   const [customFields, setCustomFields] = useState<Record<string, any>>({});
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [isSendEmailModalOpen, setIsSendEmailModalOpen] = useState(false);
 
   const showBanner = useCallback((msg: string) => {
     setBannerMsg(msg);
@@ -579,6 +583,36 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
                 )}
               </button>
 
+              {invoices.some((inv) => inv.id === activeInvoiceId) && (
+                <>
+                  <SendViaWhatsAppButton
+                    entityType="TaxInvoice"
+                    entityId={activeInvoiceId}
+                    contactId={clientDetails.contactId || undefined}
+                    accountId={clientDetails.accountId || undefined}
+                    recipientPhone={clientDetails.phone || undefined}
+                    title={title || invoiceNumber}
+                    summaryText={`Tax Invoice ${invoiceNumber} — Total ${formatSaQuoteCurrency(financialSummary.totalInclVat, currency)}`}
+                    onSent={() => {
+                      if (status === 'DRAFT') {
+                        setStatus('ISSUED');
+                      }
+                      showBanner(`Tax Invoice ${invoiceNumber} dispatched via WhatsApp.`);
+                    }}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setIsSendEmailModalOpen(true)}
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold text-white bg-sky-600 hover:bg-sky-500 flex items-center gap-1.5 transition"
+                    title="Send tax invoice to client via email"
+                  >
+                    <Mail className="w-3.5 h-3.5" />
+                    <span>Send via Email</span>
+                  </button>
+                </>
+              )}
+
               {status !== 'PAID' && status !== 'VOID' && balanceDue > 0 && (
                 <button
                   type="button"
@@ -955,6 +989,28 @@ export const InvoiceSystemView: React.FC<InvoiceSystemViewProps> = ({
             onClose={() => setPaymentTargetInvoice(null)}
             invoice={paymentTargetInvoice}
             onSubmitPayment={handleRecordPayment}
+          />
+        )}
+
+        {invoices.some((inv) => inv.id === activeInvoiceId) && (
+          <SendDocumentEmailModal
+            isOpen={isSendEmailModalOpen}
+            onClose={() => setIsSendEmailModalOpen(false)}
+            documentType="invoice"
+            documentId={activeInvoiceId}
+            documentNumber={invoiceNumber}
+            documentTitle={title}
+            defaultRecipientEmail={clientDetails.email || ''}
+            clientName={clientDetails.contactName || clientDetails.clientName || ''}
+            totalFormatted={formatSaQuoteCurrency(financialSummary.totalInclVat, currency)}
+            onSent={(updatedStatus) => {
+              if (updatedStatus) {
+                setStatus(updatedStatus as TaxInvoiceStatus);
+              } else if (status === 'DRAFT') {
+                setStatus('ISSUED');
+              }
+              showBanner(`Tax Invoice ${invoiceNumber} queued for email delivery.`);
+            }}
           />
         )}
       </div>

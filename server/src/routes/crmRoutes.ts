@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import {
   getLeads,
   getLeadById,
@@ -22,6 +22,17 @@ import {
   updateDeal,
   deleteDeal,
 } from '../controllers/crmController.js';
+import {
+  getCrmDocuments,
+  getCrmDocumentById,
+  presignCrmDocumentUpload,
+  uploadCrmDocumentRaw,
+  downloadCrmDocument,
+  createCrmDocument,
+  createCrmDocumentRevision,
+  updateCrmDocument,
+  deleteCrmDocument,
+} from '../controllers/crmDocumentController.js';
 
 export const crmRouter = Router();
 
@@ -53,5 +64,20 @@ crmRouter.get('/deals/:id', getDealById);
 crmRouter.post('/deals', createDeal);
 crmRouter.put('/deals/:id', updateDeal);
 crmRouter.delete('/deals/:id', deleteDeal);
+
+// Documentation (Contractual Agreements, NDAs, T&Cs, MSAs, SLAs, SOWs, POPIA DPAs)
+crmRouter.get('/documents', getCrmDocuments);
+crmRouter.post('/documents/presign-upload', presignCrmDocumentUpload);
+crmRouter.post(
+  '/documents/upload-raw',
+  express.raw({ type: '*/*', limit: '25mb' }),
+  uploadCrmDocumentRaw
+);
+crmRouter.get('/documents/:id', getCrmDocumentById);
+crmRouter.get('/documents/:id/download', downloadCrmDocument);
+crmRouter.post('/documents', createCrmDocument);
+crmRouter.post('/documents/:id/revisions', createCrmDocumentRevision);
+crmRouter.put('/documents/:id', updateCrmDocument);
+crmRouter.delete('/documents/:id', deleteCrmDocument);
 
 export default crmRouter;

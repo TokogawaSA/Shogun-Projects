@@ -1,6 +1,6 @@
 /**
  * cPanel Phusion Passenger Application Entry Point
- * 
+ *
  * cPanel "Setup Node.js App" executes this root file to bootstrap the Express REST API.
  * Phusion Passenger dynamically injects process.env.PORT or passenger socket path.
  */
@@ -19,13 +19,22 @@ console.log('🚀 [cPanel Phusion Passenger] Initializing Shogun Express API...'
 console.log(`📡 [cPanel Environment] Node Version: ${process.version}, NODE_ENV: ${process.env.NODE_ENV || 'production'}`);
 console.log(`🔌 [cPanel Port/Socket] Assigned PORT: ${process.env.PORT || '5000'}`);
 
-// Import the compiled Express application from dist
+// Import the compiled Express application and lifecycle helpers from dist
 import app from './dist/app.js';
 import { disconnectDatabase } from './dist/config/db.js';
-import { initSocketServer } from './dist/socket.js';
+import { disconnectRedis } from './dist/config/redis.js';
+import { closeQueues } from './dist/queues/index.js';
+import { initSocketServer, closeSocketServer } from './dist/socket.js';
 import { startWorkers, stopWorkers } from './dist/workers/index.js';
 
 const PORT = process.env.PORT || 5000;
+const SHUTDOWN_TIMEOUT_MS = 10_000;
+
+const runWorkersInProcess =
+  process.env.RUN_WORKERS_IN_PROCESS !== undefined
+    ? ['true', '1', 'yes', 'on'].includes(process.env.RUN_WORKERS_IN_PROCESS.trim().toLowerCase())
+    : process.env.ENABLE_WORKERS !== 'false';
+const workerConcurrency = Math.max(1, Number(process.env.WORKER_CONCURRENCY || 2));
 
 // Bind HTTP server listener dynamically
 const server = app.listen(PORT, () => {
@@ -33,31 +42,59 @@ const server = app.listen(PORT, () => {
   try {
     initSocketServer(server);
   } catch (err) {
-    console.warn('[Shogun Server] Socket.io gateway initialization notice:', err.message);
+    console.warn('[Shogun Server] Socket.io gateway initialization notice:', err?.message || err);
   }
-  if (process.env.ENABLE_WORKERS !== 'false') {
-    startWorkers().catch((err) => {
-      console.warn('[Shogun Server] BullMQ Workers running in degraded mode:', err.message);
-    });
+
+  if (runWorkersInProcess) {
+    try {
+      startWorkers({ concurrency: workerConcurrency });
+    } catch (err) {
+      console.warn('[Shogun Server] BullMQ workers not started (Redis may be offline):', err?.message || err);
+    }
   }
 });
 
-// Graceful shutdown handling
+let isShuttingDown = false;
+
+// Bounded graceful shutdown matching unified HCode entrypoint (server/src/index.ts)
 const handleShutdown = async (signal) => {
-  console.log(`\n🛑 [Shogun Server] Received ${signal}. Gracefully closing connections...`);
-  server.close(async () => {
-    try {
-      await stopWorkers();
-      await disconnectDatabase();
-    } catch (e) {
-      // Ignore disconnect error on exit
-    }
-    console.log('🏁 [Shogun Server] Database pool disconnected. Process finished.');
+  if (isShuttingDown) return;
+  isShuttingDown = true;
+
+  console.log(`\n🛑 [Shogun Server] Received ${signal}. Starting graceful shutdown...`);
+  const forceExitTimer = setTimeout(() => {
+    console.error(`[Shogun Server] Graceful shutdown exceeded ${SHUTDOWN_TIMEOUT_MS}ms timeout. Forcing exit.`);
+    process.exit(1);
+  }, SHUTDOWN_TIMEOUT_MS);
+  forceExitTimer.unref();
+
+  try {
+    const httpClosePromise = new Promise((resolve) => {
+      server.close(() => resolve());
+      if (typeof server.closeIdleConnections === 'function') {
+        server.closeIdleConnections();
+      }
+    });
+
+    await Promise.allSettled([closeSocketServer(), httpClosePromise]);
+    await Promise.allSettled([stopWorkers(), closeQueues()]);
+    await Promise.allSettled([disconnectDatabase(), disconnectRedis()]);
+
+    clearTimeout(forceExitTimer);
+    console.log('🏁 [Shogun Server] Clean shutdown complete. Process finished.');
     process.exit(0);
-  });
+  } catch (err) {
+    clearTimeout(forceExitTimer);
+    console.error('[Shogun Server] Error during graceful shutdown:', err?.message || err);
+    process.exit(1);
+  }
 };
 
-process.on('SIGTERM', () => handleShutdown('SIGTERM'));
-process.on('SIGINT', () => handleShutdown('SIGINT'));
+process.on('SIGTERM', () => {
+  void handleShutdown('SIGTERM');
+});
+process.on('SIGINT', () => {
+  void handleShutdown('SIGINT');
+});
 
 export default app;

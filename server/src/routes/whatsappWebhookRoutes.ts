@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
+import { withTenantTx } from '../utils/tenantTx.js';
 import { parseEnv } from '../config/env.js';
 import { timingSafeStringEqual } from '../infra/aes256GcmVault.js';
 import { enqueueWhatsAppJob } from '../queues/index.js';
@@ -117,6 +118,30 @@ whatsappRouter.post('/send', async (req: Request, res: Response) => {
       tenantId: req.user!.tenantId,
       ...parsed.data,
     });
+
+    if (parsed.data.entityType === 'Quote') {
+      await withTenantTx(req.user!.tenantId, (tx, canonicalTenantId) =>
+        tx.quote.updateMany({
+          where: {
+            id: parsed.data.entityId,
+            tenantId: canonicalTenantId,
+            status: { in: ['draft', 'DRAFT'] },
+          },
+          data: { status: 'presented' },
+        })
+      );
+    } else if (parsed.data.entityType === 'TaxInvoice') {
+      await withTenantTx(req.user!.tenantId, (tx, canonicalTenantId) =>
+        tx.taxInvoice.updateMany({
+          where: {
+            id: parsed.data.entityId,
+            tenantId: canonicalTenantId,
+            status: 'DRAFT',
+          },
+          data: { status: 'ISSUED' },
+        })
+      );
+    }
 
     res.status(201).json(result);
   } catch (err: any) {

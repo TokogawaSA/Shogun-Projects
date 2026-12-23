@@ -5,42 +5,45 @@
 
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Package, 
-  Wrench, 
-  Search, 
-  Plus, 
-  AlertTriangle, 
-  CheckCircle2, 
-  XCircle, 
-  Trash2, 
-  DollarSign, 
+import {
+  Package,
+  Wrench,
+  Search,
+  Plus,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle,
+  Trash2,
+  DollarSign,
   FileSpreadsheet,
   Receipt,
-  TrendingUp, 
-  RefreshCw, 
-  Edit3, 
+  TrendingUp,
+  RefreshCw,
+  Edit3,
   Clock,
-  Boxes
+  Boxes,
+  Upload
 } from 'lucide-react';
 import { useCatalog } from './hooks/useCatalog';
 import { ProductModal } from './ProductModal';
+import { CatalogCsvImportModal } from './CatalogCsvImportModal';
 import { ProductOrService } from '../../types';
 import { useCurrency } from '../../context/CurrencyContext';
 
 export const CatalogListView: React.FC = () => {
   const navigate = useNavigate();
   const { formatCurrency } = useCurrency();
-  const { 
-    items, 
-    stats, 
-    loading, 
-    createItem, 
-    updateItem, 
-    deleteItem, 
-    bulkUpdateStatus, 
-    bulkDelete, 
-    refresh 
+  const {
+    items,
+    stats,
+    loading,
+    createItem,
+    updateItem,
+    deleteItem,
+    bulkUpdateStatus,
+    bulkDelete,
+    bulkImportItems,
+    refresh
   } = useCatalog();
 
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -48,6 +51,7 @@ export const CatalogListView: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [selectedItemIds, setSelectedItemIds] = useState<string[]>([]);
   const [isModalOpen, setIsModalOpen] = useState<boolean>(false);
+  const [isCsvModalOpen, setIsCsvModalOpen] = useState<boolean>(false);
   const [editingItem, setEditingItem] = useState<ProductOrService | null>(null);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
 
@@ -148,7 +152,7 @@ export const CatalogListView: React.FC = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={() => navigate('/catalog/quotes')}
             className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700 transition flex items-center gap-2 shadow-sm"
@@ -163,6 +167,14 @@ export const CatalogListView: React.FC = () => {
           >
             <Receipt className="w-4 h-4 text-emerald-400" />
             Invoices & Billing
+          </button>
+
+          <button
+            onClick={() => setIsCsvModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 border border-slate-700 transition flex items-center gap-2 shadow-sm"
+          >
+            <Upload className="w-4 h-4 text-violet-400" />
+            Import CSV
           </button>
 
           <button
@@ -302,11 +314,10 @@ export const CatalogListView: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => setTypeFilter(tab.id as any)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 font-mono ${
-                typeFilter === tab.id
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 font-mono ${typeFilter === tab.id
                   ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40 font-semibold shadow-sm'
                   : 'bg-slate-800/60 text-slate-400 border border-slate-700/70 hover:bg-slate-800 hover:text-slate-200'
-              }`}
+                }`}
             >
               <span>{tab.label}</span>
               <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-900/60 text-slate-300">
@@ -411,11 +422,10 @@ export const CatalogListView: React.FC = () => {
                       <td className="py-3.5 px-3">
                         <div className="flex items-center gap-3">
                           <div
-                            className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${
-                              item.type === 'product'
+                            className={`w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 ${item.type === 'product'
                                 ? 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
                                 : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
-                            }`}
+                              }`}
                           >
                             {item.type === 'product' ? <Package className="w-4 h-4" /> : <Wrench className="w-4 h-4" />}
                           </div>
@@ -436,11 +446,10 @@ export const CatalogListView: React.FC = () => {
                       <td className="py-3.5 px-3">
                         <div className="flex flex-col gap-1 items-start">
                           <span
-                            className={`text-[10px] font-bold uppercase font-mono px-2 py-0.5 rounded ${
-                              item.type === 'product'
+                            className={`text-[10px] font-bold uppercase font-mono px-2 py-0.5 rounded ${item.type === 'product'
                                 ? 'bg-indigo-500/15 text-indigo-300 border border-indigo-500/30'
                                 : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                            }`}
+                              }`}
                           >
                             {item.type}
                           </span>
@@ -469,13 +478,12 @@ export const CatalogListView: React.FC = () => {
 
                       <td className="py-3.5 px-3 text-right font-mono">
                         <span
-                          className={`font-semibold ${
-                            Number(marginPercent) >= 40
+                          className={`font-semibold ${Number(marginPercent) >= 40
                               ? 'text-emerald-400'
                               : Number(marginPercent) > 15
-                              ? 'text-indigo-300'
-                              : 'text-amber-400'
-                          }`}
+                                ? 'text-indigo-300'
+                                : 'text-amber-400'
+                            }`}
                         >
                           {marginPercent}%
                         </span>
@@ -485,11 +493,10 @@ export const CatalogListView: React.FC = () => {
                         {item.type === 'product' ? (
                           <div className="flex flex-col items-center">
                             <span
-                              className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${
-                                isLowStock
+                              className={`text-xs font-mono font-bold px-2 py-0.5 rounded ${isLowStock
                                   ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30 animate-pulse'
                                   : 'bg-slate-800 text-slate-200 border border-slate-700'
-                              }`}
+                                }`}
                             >
                               {item.inventoryQty ?? 0} units
                             </span>
@@ -506,11 +513,10 @@ export const CatalogListView: React.FC = () => {
 
                       <td className="py-3.5 px-3 text-center">
                         <span
-                          className={`text-[10px] font-bold uppercase font-mono px-2 py-0.5 rounded ${
-                            item.isActive !== false
+                          className={`text-[10px] font-bold uppercase font-mono px-2 py-0.5 rounded ${item.isActive !== false
                               ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                               : 'bg-slate-800 text-slate-400 border border-slate-700'
-                          }`}
+                            }`}
                         >
                           {item.isActive !== false ? 'Active' : 'Inactive'}
                         </span>
@@ -560,6 +566,15 @@ export const CatalogListView: React.FC = () => {
         }}
         onSave={handleSaveModal}
         editingItem={editingItem}
+      />
+
+      {/* CSV Bulk Import Modal */}
+      <CatalogCsvImportModal
+        isOpen={isCsvModalOpen}
+        onClose={() => setIsCsvModalOpen(false)}
+        existingItems={items}
+        onImport={bulkImportItems}
+        onCompleteSuccess={showSuccess}
       />
     </div>
   );

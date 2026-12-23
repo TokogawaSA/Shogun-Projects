@@ -249,9 +249,9 @@ export const ClientPortalLayout: React.FC = () => {
       </main>
 
       {/* Minimal Compliance Footer */}
-      <footer className="border-t border-slate-900 py-4 px-4 sm:px-6 text-center text-[11px] text-slate-500">
+      <footer className="border-t border-slate-700 py-4 px-4 sm:px-6 text-center text-[11px] text-slate-500">
         Signed in as <span className="text-slate-300">{session.contact.email}</span> · POPIA
-        Audit-Logged External Client Portal · Powered by Shogun Projects
+        Audit-Logged External Client Portal · Powered by NU-SUITE
       </footer>
     </div>
   );

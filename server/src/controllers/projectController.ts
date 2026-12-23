@@ -1,6 +1,8 @@
 import { Request, Response } from 'express';
 import { prisma } from '../config/db.js';
+import { withTenantTx } from '../utils/tenantTx.js';
 import { updateTaskWithEvents } from '../services/taskService.js';
+import { syncDealLinkOnProjectChange } from '../services/dealService.js';
 import { cascadeProjectGanttTasks } from '../services/schedulingEngine.js';
 import { getTenantCurrency } from '../utils/tenantConfig.js';
 import {
@@ -10,6 +12,31 @@ import {
 } from '../services/customizationService.js';
 import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 
+const TASK_CRM_INCLUDE = {
+  account: {
+    select: {
+      id: true,
+      accountName: true,
+      accountNumber: true,
+      industry: true,
+      email: true,
+      primaryPhone: true,
+    },
+  },
+  contact: {
+    select: {
+      id: true,
+      firstName: true,
+      lastName: true,
+      contactNumber: true,
+      email: true,
+      jobTitle: true,
+      accountId: true,
+    },
+  },
+  project: { select: { id: true, title: true } },
+};
+
 // ============================================================================
 // 1. PROJECTS CRUD
 // ============================================================================
@@ -17,17 +44,19 @@ import { dispatchModuleWorkflowEvent } from '../workflows/workflowRunner.js';
 export async function getProjects(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = req.user!.tenantId;
-    const projects = await prisma.project.findMany({
-      where: { tenantId },
-      orderBy: { createdAt: 'desc' },
-      include: {
-        owner: { select: { id: true, displayName: true, email: true } },
-        account: { select: { id: true, accountName: true } },
-        deal: { select: { id: true, dealName: true } },
-        primaryContact: { select: { id: true, firstName: true, lastName: true } },
-        _count: { select: { tasks: true, milestones: true, deliverables: true } },
-      },
-    });
+    const projects = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findMany({
+        where: { tenantId: canonicalTenantId },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          owner: { select: { id: true, displayName: true, email: true } },
+          account: { select: { id: true, accountName: true } },
+          deal: { select: { id: true, dealName: true } },
+          primaryContact: { select: { id: true, firstName: true, lastName: true } },
+          _count: { select: { tasks: true, milestones: true, deliverables: true } },
+        },
+      })
+    );
     const hydrated = await hydrateEntitiesCustomFields(tenantId, 'projects', projects);
     res.json(hydrated);
   } catch (err: any) {
@@ -43,29 +72,33 @@ export async function getProjectById(req: Request, res: Response): Promise<void>
     const tenantId = req.user!.tenantId;
     const { id } = req.params;
 
-    const project = await prisma.project.findFirst({
-      where: { id, tenantId },
-      include: {
-        owner: { select: { id: true, displayName: true, email: true } },
-        account: true,
-        deal: true,
-        primaryContact: true,
-        milestones: { orderBy: { dueDate: 'asc' } },
-        tasks: {
-          include: {
-            assignee: { select: { id: true, displayName: true, email: true } },
-            timeLogs: true,
-            checklistSubtasks: true,
-            subtasks: true,
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({
+        where: { id, tenantId: canonicalTenantId },
+        include: {
+          owner: { select: { id: true, displayName: true, email: true } },
+          account: true,
+          deal: true,
+          primaryContact: true,
+          milestones: { orderBy: { dueDate: 'asc' } },
+          tasks: {
+            include: {
+              assignee: { select: { id: true, displayName: true, email: true } },
+              account: TASK_CRM_INCLUDE.account,
+              contact: TASK_CRM_INCLUDE.contact,
+              timeLogs: true,
+              checklistSubtasks: true,
+              subtasks: true,
+            },
+            orderBy: { createdAt: 'asc' },
           },
-          orderBy: { createdAt: 'asc' },
+          budget: true,
+          expenses: true,
+          risks: true,
+          deliverables: true,
         },
-        budget: true,
-        expenses: true,
-        risks: true,
-        deliverables: true,
-      },
-    });
+      })
+    );
 
     if (!project) {
       res.status(404).json({ error: 'Project not found.' });
@@ -90,10 +123,22 @@ export async function createProject(req: Request, res: Response): Promise<void> 
 
     const code = data.code || (await nextAutoNumber(tenantId, 'projects', 'PRJ-'));
 
-    const project = await prisma.$transaction(async (tx) => {
+    const projectCurrency = data.currency || (await getTenantCurrency(tenantId));
+    const project = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const normalizedDealId = data.dealId || null;
+      if (normalizedDealId) {
+        const deal = await tx.deal.findFirst({
+          where: { id: normalizedDealId, tenantId: canonicalTenantId },
+          select: { id: true },
+        });
+        if (!deal) {
+          throw new Error('Associated deal not found in active tenant.');
+        }
+      }
+
       const newProj = await tx.project.create({
         data: {
-          tenantId,
+          tenantId: canonicalTenantId,
           code,
           title: data.title,
           description: data.description,
@@ -101,21 +146,29 @@ export async function createProject(req: Request, res: Response): Promise<void> 
           ownerId: data.ownerId || userId,
           members: data.members || [userId],
           accountId: data.accountId || null,
-          dealId: data.dealId || null,
+          dealId: normalizedDealId,
           primaryContactId: data.primaryContactId || null,
           portfolioId: data.portfolioId || null,
         },
       });
 
+      if (normalizedDealId) {
+        await syncDealLinkOnProjectChange(tx, canonicalTenantId, {
+          projectId: newProj.id,
+          previousDealId: null,
+          nextDealId: normalizedDealId,
+        });
+      }
+
       // Automatically initialize ProjectBudget
       await tx.projectBudget.create({
         data: {
           projectId: newProj.id,
-          tenantId,
+          tenantId: canonicalTenantId,
           capexBudget: data.capexBudget ? Number(data.capexBudget) : 0,
           opexBudget: data.opexBudget ? Number(data.opexBudget) : 0,
           laborBudget: data.laborBudget ? Number(data.laborBudget) : 0,
-          currency: data.currency || await getTenantCurrency(tenantId),
+          currency: projectCurrency,
           profitMarginPercent: data.profitMarginPercent ? Number(data.profitMarginPercent) : 20,
         },
       });
@@ -136,6 +189,10 @@ export async function createProject(req: Request, res: Response): Promise<void> 
 
     res.status(201).json({ ...project, customFields: data.customFields || {} });
   } catch (err: any) {
+    if (err.message?.includes('not found')) {
+      res.status(404).json({ error: err.message });
+      return;
+    }
     res.status(500).json({
       error: 'Failed to create project.',
       ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
@@ -149,26 +206,59 @@ export async function updateProject(req: Request, res: Response): Promise<void> 
     const { id } = req.params;
     const data = req.body;
 
-    const existing = await prisma.project.findFirst({ where: { id, tenantId } });
-    if (!existing) {
+    const updated = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const existing = await tx.project.findFirst({ where: { id, tenantId: canonicalTenantId } });
+      if (!existing) return null;
+
+      const hasDealIdUpdate = data.dealId !== undefined;
+      const normalizedNextDealId = hasDealIdUpdate ? data.dealId || null : existing.dealId;
+
+      if (hasDealIdUpdate && normalizedNextDealId) {
+        const deal = await tx.deal.findFirst({
+          where: { id: normalizedNextDealId, tenantId: canonicalTenantId },
+          select: { id: true },
+        });
+        if (!deal) {
+          throw new Error('Associated deal not found in active tenant.');
+        }
+      }
+
+      const updatedProject = await tx.project.update({
+        where: { id: existing.id },
+        data: {
+          title: data.title,
+          description: data.description,
+          organizationId: data.organizationId,
+          ownerId: data.ownerId,
+          members: data.members,
+          accountId: data.accountId,
+          dealId: hasDealIdUpdate ? normalizedNextDealId : undefined,
+          primaryContactId: data.primaryContactId,
+          portfolioId: data.portfolioId,
+        },
+        include: {
+          owner: { select: { id: true, displayName: true, email: true } },
+          account: true,
+          deal: true,
+          primaryContact: true,
+        },
+      });
+
+      if (hasDealIdUpdate && existing.dealId !== normalizedNextDealId) {
+        await syncDealLinkOnProjectChange(tx, canonicalTenantId, {
+          projectId: existing.id,
+          previousDealId: existing.dealId,
+          nextDealId: normalizedNextDealId,
+        });
+      }
+
+      return updatedProject;
+    });
+
+    if (!updated) {
       res.status(404).json({ error: 'Project not found.' });
       return;
     }
-
-    const updated = await prisma.project.update({
-      where: { id },
-      data: {
-        title: data.title,
-        description: data.description,
-        organizationId: data.organizationId,
-        ownerId: data.ownerId,
-        members: data.members,
-        accountId: data.accountId,
-        dealId: data.dealId,
-        primaryContactId: data.primaryContactId,
-        portfolioId: data.portfolioId,
-      },
-    });
 
     if (data.customFields && typeof data.customFields === 'object') {
       await saveEntityCustomFields(tenantId, 'projects', updated.id, data.customFields, req.user?.userId);
@@ -183,6 +273,10 @@ export async function updateProject(req: Request, res: Response): Promise<void> 
 
     res.json(hydrated);
   } catch (err: any) {
+    if (err.message?.includes('not found')) {
+      res.status(404).json({ error: err.message });
+      return;
+    }
     res.status(500).json({
       error: 'Failed to update project.',
       ...(process.env.NODE_ENV === 'development' ? { details: err.message } : {}),
@@ -195,13 +289,25 @@ export async function deleteProject(req: Request, res: Response): Promise<void> 
     const tenantId = req.user!.tenantId;
     const { id } = req.params;
 
-    const existing = await prisma.project.findFirst({ where: { id, tenantId } });
+    const existing = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      const found = await tx.project.findFirst({ where: { id, tenantId: canonicalTenantId } });
+      if (!found) return null;
+      await tx.project.delete({ where: { id: found.id } });
+      if (found.dealId) {
+        await syncDealLinkOnProjectChange(tx, canonicalTenantId, {
+          projectId: found.id,
+          previousDealId: found.dealId,
+          nextDealId: null,
+          isDeleting: true,
+        });
+      }
+      return found;
+    });
     if (!existing) {
       res.status(404).json({ error: 'Project not found.' });
       return;
     }
 
-    await prisma.project.delete({ where: { id } });
     res.json({ message: 'Project deleted successfully.', id });
   } catch (err: any) {
     res.status(500).json({
@@ -242,7 +348,9 @@ export async function createMilestone(req: Request, res: Response): Promise<void
     const { projectId } = req.params;
     const data = req.body;
 
-    const project = await prisma.project.findFirst({ where: { id: projectId, tenantId } });
+    const project = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.project.findFirst({ where: { id: projectId, tenantId: canonicalTenantId } })
+    );
     if (!project) {
       res.status(404).json({ error: 'Project not found in active tenant.' });
       return;
@@ -329,20 +437,44 @@ export async function deleteMilestone(req: Request, res: Response): Promise<void
 export async function getTasks(req: Request, res: Response): Promise<void> {
   try {
     const tenantId = req.user!.tenantId;
-    const { projectId } = req.query;
+    const { projectId, accountId, contactId } = req.query;
 
-    const rawTasks = await prisma.task.findMany({
-      where: {
-        tenantId,
-        ...(projectId ? { projectId: String(projectId) } : {}),
-      },
-      include: {
-        assignee: { select: { id: true, displayName: true, email: true } },
-        creator: { select: { id: true, displayName: true, email: true } },
-        checklistSubtasks: { orderBy: { createdAt: 'asc' } },
-        subtasks: { select: { id: true, title: true, status: true, actualHours: true } },
-      },
-      orderBy: { createdAt: 'asc' },
+    const rawTasks = await withTenantTx(tenantId, (tx, canonicalTenantId) => {
+      const andClauses: any[] = [];
+      if (accountId) {
+        const accountIdStr = String(accountId);
+        andClauses.push({
+          OR: [
+            { accountId: accountIdStr },
+            { relatedEntityType: { in: ['account', 'accounts'] }, relatedEntityId: accountIdStr },
+          ],
+        });
+      }
+      if (contactId) {
+        const contactIdStr = String(contactId);
+        andClauses.push({
+          OR: [
+            { contactId: contactIdStr },
+            { relatedEntityType: { in: ['contact', 'contacts'] }, relatedEntityId: contactIdStr },
+          ],
+        });
+      }
+
+      return tx.task.findMany({
+        where: {
+          tenantId: canonicalTenantId,
+          ...(projectId ? { projectId: String(projectId) } : {}),
+          ...(andClauses.length > 0 ? { AND: andClauses } : {}),
+        },
+        include: {
+          assignee: { select: { id: true, displayName: true, email: true } },
+          creator: { select: { id: true, displayName: true, email: true } },
+          ...TASK_CRM_INCLUDE,
+          checklistSubtasks: { orderBy: { createdAt: 'asc' } },
+          subtasks: { select: { id: true, title: true, status: true, actualHours: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      });
     });
 
     const tasks = rawTasks.map((t) => ({
@@ -380,19 +512,22 @@ export async function getTaskById(req: Request, res: Response): Promise<void> {
     const tenantId = req.user!.tenantId;
     const { id } = req.params;
 
-    const task = await prisma.task.findFirst({
-      where: { id, tenantId },
-      include: {
-        assignee: { select: { id: true, displayName: true, email: true } },
-        creator: { select: { id: true, displayName: true, email: true } },
-        parentTask: true,
-        subtasks: true,
-        milestone: true,
-        lineItem: true,
-        checklistSubtasks: { orderBy: { createdAt: 'asc' } },
-        timeLogs: { orderBy: { date: 'desc' } },
-      },
-    });
+    const task = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+      tx.task.findFirst({
+        where: { id, tenantId: canonicalTenantId },
+        include: {
+          assignee: { select: { id: true, displayName: true, email: true } },
+          creator: { select: { id: true, displayName: true, email: true } },
+          ...TASK_CRM_INCLUDE,
+          parentTask: true,
+          subtasks: true,
+          milestone: true,
+          lineItem: true,
+          checklistSubtasks: { orderBy: { createdAt: 'asc' } },
+          timeLogs: { orderBy: { date: 'desc' } },
+        },
+      })
+    );
 
     if (!task) {
       res.status(404).json({ error: 'Task not found.' });
@@ -437,99 +572,148 @@ export async function createTask(req: Request, res: Response): Promise<void> {
     let targetProjectId = data.projectId;
 
     if (targetProjectId) {
-      const proj = await prisma.project.findFirst({ where: { id: targetProjectId, tenantId } });
-      if (!proj) {
+      targetProjectId = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+        const proj = await tx.project.findFirst({
+          where: { id: targetProjectId, tenantId: canonicalTenantId },
+        });
+        if (proj) return proj.id;
+
         // Look for any project in tenant, or provision default tenant project
-        const anyProj = await prisma.project.findFirst({ where: { tenantId } });
-        if (anyProj) {
-          targetProjectId = anyProj.id;
-        } else {
-          const newDefaultProj = await prisma.project.create({
-            data: {
-              id: targetProjectId,
-              tenantId,
-              title: 'Core Engineering',
-              description: 'Default project workspace for active tenant.',
-              ownerId: userId,
-              members: [userId],
-            },
-          });
-          targetProjectId = newDefaultProj.id;
-        }
-      }
+        const anyProj = await tx.project.findFirst({ where: { tenantId: canonicalTenantId } });
+        if (anyProj) return anyProj.id;
+
+        const newDefaultProj = await tx.project.create({
+          data: {
+            id: targetProjectId,
+            tenantId: canonicalTenantId,
+            title: 'Core Engineering',
+            description: 'Default project workspace for active tenant.',
+            ownerId: userId,
+            members: [userId],
+          },
+        });
+        return newDefaultProj.id;
+      });
     } else {
-      const anyProj = await prisma.project.findFirst({ where: { tenantId } });
+      const anyProj = await withTenantTx(tenantId, (tx, canonicalTenantId) =>
+        tx.project.findFirst({ where: { tenantId: canonicalTenantId } })
+      );
       if (anyProj) {
         targetProjectId = anyProj.id;
       }
     }
 
-    if (data.milestoneId) {
-      const ms = await prisma.projectMilestone.findFirst({ where: { id: data.milestoneId, tenantId } });
-      if (!ms) {
-        res.status(404).json({ error: 'Associated milestone not found in active tenant.' });
-        return;
+    const outcome = await withTenantTx(tenantId, async (tx, canonicalTenantId) => {
+      if (data.milestoneId) {
+        const ms = await tx.projectMilestone.findFirst({
+          where: { id: data.milestoneId, tenantId: canonicalTenantId },
+        });
+        if (!ms) {
+          return { errorStatus: 404, error: 'Associated milestone not found in active tenant.' };
+        }
       }
-    }
 
-    if (data.parentTaskId) {
-      const parent = await prisma.task.findFirst({ where: { id: data.parentTaskId, tenantId } });
-      if (!parent) {
-        res.status(404).json({ error: 'Associated parent task not found in active tenant.' });
-        return;
+      if (data.parentTaskId) {
+        const parent = await tx.task.findFirst({
+          where: { id: data.parentTaskId, tenantId: canonicalTenantId },
+        });
+        if (!parent) {
+          return { errorStatus: 404, error: 'Associated parent task not found in active tenant.' };
+        }
       }
-    }
 
-    const task = await prisma.task.create({
-      data: {
-        tenantId,
-        projectId: targetProjectId,
-        title: data.title,
-        description: data.description || '',
-        status: data.status || 'todo',
-        priority: data.priority || 'medium',
-        category: data.category,
-        assignedAgent: data.assignedAgent,
-        progress: data.progress !== undefined ? Number(data.progress) : 0,
-        assigneeId: data.assigneeId || null,
-        creatorId: userId,
-        dueDate: data.dueDate ? new Date(data.dueDate) : null,
-        parentTaskId: data.parentTaskId || null,
-        milestoneId: data.milestoneId || null,
-        lineItemId: data.lineItemId || null,
-        estimatedHours: data.estimatedHours !== undefined ? Number(data.estimatedHours) : 0,
-        actualHours: 0,
-        isRecurring: Boolean(data.isRecurring),
-        recurrenceRule: data.recurrenceRule,
-        predecessorTaskIds: data.predecessorTaskIds || [],
-        relatedEntityType: data.relatedEntityType || null,
-        relatedEntityId: data.relatedEntityId || null,
-        customFields: data.customFields || {},
-        attachments: data.attachments || [],
-      },
-    });
+      if (data.accountId) {
+        const account = await tx.account.findFirst({
+          where: { id: data.accountId, tenantId: canonicalTenantId },
+          select: { id: true },
+        });
+        if (!account) {
+          return { errorStatus: 404, error: 'Associated account not found in active tenant.' };
+        }
+      }
 
-    // If initial subtasks are provided, create them
-    if (Array.isArray(data.subtasks) && data.subtasks.length > 0) {
-      await prisma.subTask.createMany({
-        data: data.subtasks.map((st: any) => ({
-          taskId: task.id,
-          title: st.title || 'Untitled Subtask',
-          description: st.description || '',
-          completed: Boolean(st.completed),
-          assigneeId: st.assigneeId || null,
-          dueDate: st.dueDate ? new Date(st.dueDate) : null,
-          priority: st.priority || 'medium',
-          attachments: st.attachments || [],
-          customFields: st.customFields || {},
-        })),
+      if (data.contactId) {
+        const contact = await tx.contact.findFirst({
+          where: { id: data.contactId, tenantId: canonicalTenantId },
+          select: { id: true },
+        });
+        if (!contact) {
+          return { errorStatus: 404, error: 'Associated contact not found in active tenant.' };
+        }
+      }
+
+      const task = await tx.task.create({
+        data: {
+          tenantId: canonicalTenantId,
+          projectId: targetProjectId,
+          title: data.title,
+          description: data.description || '',
+          status: data.status || 'todo',
+          priority: data.priority || 'medium',
+          category: data.category,
+          assignedAgent: data.assignedAgent,
+          progress: data.progress !== undefined ? Number(data.progress) : 0,
+          assigneeId: data.assigneeId || null,
+          creatorId: userId,
+          dueDate: data.dueDate ? new Date(data.dueDate) : null,
+          parentTaskId: data.parentTaskId || null,
+          milestoneId: data.milestoneId || null,
+          lineItemId: data.lineItemId || null,
+          estimatedHours: data.estimatedHours !== undefined ? Number(data.estimatedHours) : 0,
+          actualHours: 0,
+          isRecurring: Boolean(data.isRecurring),
+          recurrenceRule: data.recurrenceRule,
+          predecessorTaskIds: data.predecessorTaskIds || [],
+          relatedEntityType: data.relatedEntityType || null,
+          relatedEntityId: data.relatedEntityId || null,
+          accountId: data.accountId || null,
+          contactId: data.contactId || null,
+          customFields: data.customFields || {},
+          attachments: data.attachments || [],
+        },
       });
+
+      // If initial subtasks are provided, create them
+      if (Array.isArray(data.subtasks) && data.subtasks.length > 0) {
+        await tx.subTask.createMany({
+          data: data.subtasks.map((st: any) => ({
+            taskId: task.id,
+            title: st.title || 'Untitled Subtask',
+            description: st.description || '',
+            completed: Boolean(st.completed),
+            assigneeId: st.assigneeId || null,
+            dueDate: st.dueDate ? new Date(st.dueDate) : null,
+            priority: st.priority || 'medium',
+            attachments: st.attachments || [],
+            customFields: st.customFields || {},
+          })),
+        });
+      }
+
+      const fetched = await tx.task.findUnique({
+        where: { id: task.id },
+        include: {
+          checklistSubtasks: true,
+          assignee: { select: { id: true, displayName: true, email: true } },
+          creator: { select: { id: true, displayName: true, email: true } },
+          ...TASK_CRM_INCLUDE,
+        },
+      });
+
+      return { task, fetched };
+    });
+
+    if ('error' in outcome && outcome.errorStatus !== undefined) {
+      res.status(outcome.errorStatus).json({ error: outcome.error });
+      return;
     }
 
-    const fetched = await prisma.task.findUnique({
-      where: { id: task.id },
-      include: { checklistSubtasks: true },
-    });
+    if (!('task' in outcome)) {
+      res.status(500).json({ error: 'Failed to create task.' });
+      return;
+    }
+
+    const { task, fetched } = outcome;
 
     dispatchModuleWorkflowEvent(tenantId, 'tasks', 'on_create', {
       ...(fetched || task),
@@ -579,6 +763,8 @@ export async function updateTask(req: Request, res: Response): Promise<void> {
         predecessorTaskIds: data.predecessorTaskIds,
         relatedEntityType: data.relatedEntityType,
         relatedEntityId: data.relatedEntityId,
+        accountId: data.accountId !== undefined ? data.accountId || null : undefined,
+        contactId: data.contactId !== undefined ? data.contactId || null : undefined,
         customFields: data.customFields,
         attachments: data.attachments,
       },

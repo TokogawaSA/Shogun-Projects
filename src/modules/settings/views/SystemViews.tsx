@@ -49,7 +49,7 @@ export const CompanyBrandingView: React.FC = () => {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-100 tracking-tight flex items-center gap-2">
-            <Building className="w-5 h-5 text-purple-400" />
+            <Building className="w-5 h-5 text-accent-muted" />
             Company Branding & Profile
           </h2>
           <p className="text-xs text-slate-400">
@@ -65,7 +65,7 @@ export const CompanyBrandingView: React.FC = () => {
           <button
             onClick={handleSave}
             disabled={saving}
-            className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
+            className="px-4 py-2 rounded-xl nu-primary-btn text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>{saving ? 'Saving...' : 'Save Changes'}</span>
@@ -172,7 +172,7 @@ export const CurrencyFiscalView: React.FC = () => {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-xl font-bold text-slate-100 tracking-tight flex items-center gap-2">
-            <Coins className="w-5 h-5 text-purple-400" />
+            <Coins className="w-5 h-5 text-accent-muted" />
             Currency & Fiscal Settings
           </h2>
           <p className="text-xs text-slate-400">
@@ -188,7 +188,7 @@ export const CurrencyFiscalView: React.FC = () => {
           <button
             onClick={handleSave}
             disabled={saving}
-            className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition-colors flex items-center gap-1.5 shadow-sm"
+            className="px-4 py-2 rounded-xl nu-primary-btn text-xs font-bold flex items-center gap-1.5 shadow-sm disabled:opacity-60"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
             <span>{saving ? 'Saving...' : 'Save Fiscal Settings'}</span>

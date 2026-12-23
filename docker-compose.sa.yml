@@ -1,6 +1,6 @@
 # ==============================================================================
-# Shogun Projects - South African Containerized Cloud Stack
-# Targets: HOSTAFRICA VPS / HCode, AWS Cape Town (af-south-1), Azure SA North (southafricanorth)
+# Shogun Projects - South African Unified Single-Service Cloud Stack
+# Target: HOSTAFRICA HCode / VPS (with Managed PostgreSQL, Managed Redis, Cloudflare R2)
 # Compliance: POPIA Section 19 (Security Safeguards) & Section 72 (Data Residency)
 # ==============================================================================
 
@@ -8,18 +8,27 @@ name: shogun-sa-cloud
 
 x-sa-common-env: &sa-common-env
   NODE_ENV: production
+  APP_VERSION: ${APP_VERSION:-1.0.0}
+  GIT_SHA: ${GIT_SHA:-compose}
   TZ: Africa/Johannesburg
   DEFAULT_TIMEZONE: Africa/Johannesburg
   DATA_RESIDENCY_REGION: ${DATA_RESIDENCY_REGION:-za-jhb}
   ENFORCE_LOCAL_RESIDENCY: ${ENFORCE_LOCAL_RESIDENCY:-true}
+  APP_URL: ${APP_URL:-http://localhost:5000}
+  CLIENT_DIST_PATH: /app/dist
+  RUN_WORKERS_IN_PROCESS: ${RUN_WORKERS_IN_PROCESS:-true}
+  WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
   DB_HOST: ${DB_HOST:-pgbouncer}
   DB_PORT: ${DB_PORT:-6432}
   DB_USER: ${DB_USER:-shogun_sa}
   DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be provided}
   DB_NAME: ${DB_NAME:-shogun_db}
   DB_SCHEMA: ${DB_SCHEMA:-public}
-  # Bundled postgres/pgbouncer/redis run on the private sa_vpc_net bridge without TLS certs;
-  # override DB_SSL=true and REDIS_TLS=true when pointing at external managed SA cloud endpoints.
+  # Bundled postgres/pgbouncer/redis run on the private sa_vpc_net bridge without TLS certs.
+  # Set ALLOW_INSECURE_INTERNAL_VPC=false, DB_SSL=true, and REDIS_TLS=true when pointing at
+  # external managed HCode endpoints (or any non-private host).
+  ALLOW_INSECURE_INTERNAL_VPC: ${ALLOW_INSECURE_INTERNAL_VPC:-true}
+  ALLOW_R2_S3_ENDPOINT: ${ALLOW_R2_S3_ENDPOINT:-false}
   DB_SSL: ${DB_SSL:-false}
   DB_PGBOUNCER: "true"
   DB_CONNECTION_LIMIT: ${DB_CONNECTION_LIMIT:-10}
@@ -43,19 +52,39 @@ x-sa-common-env: &sa-common-env
   CLIENT_ORIGIN: ${CLIENT_ORIGIN:-}
 
 services:
-  api:
+  migrator:
+    profiles: ["migrate"]
     build:
       context: .
       dockerfile: Dockerfile
-      target: api
-    container_name: shogun-sa-api
+      target: migrator
+    container_name: shogun-sa-migrator
+    restart: "no"
+    environment:
+      <<: *sa-common-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - sa_vpc_net
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        APP_VERSION: ${APP_VERSION:-1.0.0}
+        GIT_SHA: ${GIT_SHA:-compose}
+    container_name: shogun-hcode-app
     restart: unless-stopped
     ports:
-      - "${API_BIND_PORT:-5000}:5000"
+      - "${APP_BIND_PORT:-5000}:5000"
     environment:
       <<: *sa-common-env
       PORT: 5000
-      ENABLE_WORKERS: "false"
+      RUN_WORKERS_IN_PROCESS: "true"
+      WORKER_CONCURRENCY: "2"
       ENABLE_REDIS: "true"
     depends_on:
       pgbouncer:
@@ -67,24 +96,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 15s
-    networks:
-      - sa_vpc_net
-
-  worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      target: worker
-    container_name: shogun-sa-worker
-    restart: unless-stopped
-    environment:
-      <<: *sa-common-env
-    depends_on:
-      pgbouncer:
-        condition: service_started
-      redis:
-        condition: service_healthy
+      start_period: 20s
     networks:
       - sa_vpc_net
 
